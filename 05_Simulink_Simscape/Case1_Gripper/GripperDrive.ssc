@@ -1,0 +1,45 @@
+component GripperDrive
+% GripperDrive  DC gear-motor + two-jaw gripper with soft-object contact (Simscape language).
+% Electrical port p,n (motor terminals); rotational port j = jaw coordinate q = theta_m / N (rad).
+% Numbers: same as 04_MATLAB/gripper_params.m (mechanics from the CAD model).
+% NOT compiled by the author (no MATLAB licence) - see README_Arabic for how to use it.
+  nodes
+    p = foundation.electrical.electrical;      % + terminal
+    n = foundation.electrical.electrical;      % - terminal
+    j = foundation.mechanical.rotational.rotational;   % jaw shaft (q side)
+    r = foundation.mechanical.rotational.rotational;   % reference / housing
+  end
+  parameters
+    R      = {3.0,    'Ohm'};
+    L      = {0.8e-3, 'H'};
+    Kt     = {0.015,  'N*m/A'};
+    N      = {100,    '1'};
+    eta    = {0.70,   '1'};
+    Jm     = {1.2e-6, 'kg*m^2'};
+    bm     = {2e-7,   'N*m*s/rad'};
+    q_obj  = {0.55,   'rad'};
+    k_obj  = {8.0,    'N*m/rad'};
+    c_obj  = {0.05,   'N*m*s/rad'};
+    k_stop = {300,    'N*m/rad'};
+    q_max  = {1.1389, 'rad'};
+  end
+  variables
+    i  = {0, 'A'};
+    th = {0, 'rad'};        % jaw angle
+  end
+  intermediates
+    tau_c = if th > q_obj, k_obj*(th - q_obj) + c_obj*max(th.der, 0) else 0 end;
+    tau_s = if th > q_max, k_stop*(th - q_max) else 0 end;
+  end
+  branches
+    ielec : p.i -> n.i;
+    tj    : j.t -> r.t;
+  end
+  equations
+    th == j.q - r.q;                       % jaw angle from the rotational node
+    L*i.der == (p.v - n.v) - R*i - Kt*N*th.der;      % Ke*w_m = Kt*N*qdot
+    % jaw-side torque balance (motor inertia reflected: Jm*N^2, friction bm*N^2, drive efficiency eta)
+    tj == -(eta*Kt*N*i) + Jm*N^2*th.der.der + bm*N^2*th.der + tau_c + tau_s;
+    ielec == i;
+  end
+end

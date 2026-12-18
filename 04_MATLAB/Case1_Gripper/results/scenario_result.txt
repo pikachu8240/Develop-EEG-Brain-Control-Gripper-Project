@@ -1,0 +1,11 @@
+# Created by Octave 8.4.0, Mon Dec 14 13:49:14 2026 UTC <root@vm>
+# name: errq
+# type: scalar
+1.6367028343733381e-08
+
+
+# name: errF
+# type: scalar
+0.00012225922508068976
+
+
