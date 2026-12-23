@@ -13,7 +13,8 @@ Three data sources (left panel):
 The control signal is EEG, simulated EMG (muscle slider) or both.
 Every run can be stopped, given a test condition (weak battery, broken sensor, empty hand), compared with other runs and exported
 as CSV, PNG, Excel or a PDF run report.
-Page 1 = welcome (logos, university, course, Start Application). Page 2 = the GUI. Settings box: language (EN/AR), light/dark, font size.
+Page 1 = welcome (one card per device, last session, Demo). Page 2 = the GUI: only the plots and values of the chosen control signal are shown,
+the 3D hand turns with the mouse and its fingers change colour with the force. F11 = presentation mode. Settings box: language (EN/AR), light/dark, font size.
 
 All the logic lives in 08_GUI/software/eegbio; this file is only the user interface.
 Needs: Python 3.10+, PyQt5, numpy, scipy, scikit-learn, matplotlib (pyserial only for Live hardware).
@@ -21,6 +22,7 @@ Needs: Python 3.10+, PyQt5, numpy, scipy, scikit-learn, matplotlib (pyserial onl
 from __future__ import annotations
 
 import csv
+import json
 import os
 import re
 import sys
@@ -45,8 +47,10 @@ matplotlib.use("Qt5Agg")
 matplotlib.rcParams.update({"font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7})
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
-from PyQt5.QtCore import Qt, QTimer  # noqa: E402
-from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence, QPalette, QPixmap  # noqa: E402
+from matplotlib.gridspec import GridSpec  # noqa: E402
+from matplotlib.ticker import AutoLocator, ScalarFormatter  # noqa: E402
+from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer  # noqa: E402
+from PyQt5.QtGui import QColor, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap  # noqa: E402
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox,  # noqa: E402
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy, QShortcut, QAbstractItemView)
@@ -60,6 +64,7 @@ from eegbio.report import build_report, run_metrics  # noqa: E402
 from eegbio.hands import exoskeleton, prosthetic_hand  # noqa: E402
 from eegbio.simulation import DT, HandSimulator  # noqa: E402
 from eegbio.states import Decision, StateEstimator, load_bundle  # noqa: E402
+from eegbio.view3d import FINGERS, Hand3D, force_color  # noqa: E402
 
 PROJECT_TITLE = "EEG and EMG Controlled Hand Exoskeleton and Prosthetic Hand"
 PROJECT_SUBTITLE = "A safety-supervised biomechatronic system: EEG acquisition, simulated EMG, state classification, control and musculoskeletal simulation"
@@ -74,7 +79,7 @@ INFO_AR = {"University": "جامعة بنها", "Faculty": "كلية الهند�
 WELCOME_LINES_EN = [PROJECT_TITLE, "Benha University", "Faculty of Engineering", "Biomechatronics", "Biomechatronics Course (MAM 433)"]
 WELCOME_LINES_AR = WELCOME_LINES_EN
 # user-visible settings (changed from the Settings box; applied immediately)
-VERSION = "5.0"
+VERSION = "6.0"
 SESSION = {"operator": "", "subject": "", "reviewer": INFO["Supervisor"], "notes": ""}      # printed in the PDF report
 SET = {"lang": "en", "theme": "light", "font": 10, "hist": 30, "feats": True, "speed": 2}
 
@@ -111,11 +116,11 @@ TXT = {
 TXT["en"].update({"export_xlsx": "Export Excel (.xlsx)", "export_pdf": "Export PDF report", "demo": "Demo mode (auto scenario)", "export": "Export run (CSV + PNG)", "console": "Event console", "tab_live": "Live", "tab_results": "Results", "tab_about": "About",
     "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
     "exported": "Exported to {p}", "demo_on": "Demo started (scenario of the selected control signal)", "pick_result": "Result figure",
-    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>Hand exoskeleton and prosthetic hand controlled by EEG and EMG</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy), or simulated EMG &rarr; close and open command &rarr; supervisor (debounce, watchdog, E-STOP, force limit per finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a CAD view.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose the control signal (EEG, EMG or both) and a data source (manual states, a recording, or the serial port). For EMG, move the muscle slider. 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF run report. 5) Use <b>Test conditions</b> to break a sensor, weaken the battery or remove the object, and the page <b>Runs</b> to compare runs. 6) With the ESP32 connected, choose <b>Live hardware</b>; the page <b>ESP32</b> shows the board and calibrates it.</p><h3>Real or simulated</h3><p>Only the EEG circuit and its recordings are real. The EMG signal, the controller, the exoskeleton and the prosthetic hand are simulated, and the classifier uses pseudo-labels. No test on patients was done.</p><h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p><h3>Where things are</h3><p>Codes: programs of the ESP32. 01_Hardware: wiring and parts. 03_CAD_SolidWorks: CAD. 04_MATLAB and 06_OpenSim: models. 11_Results: figures of the page Results. 12_Report: report and paper.</p>"})
+    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>Hand exoskeleton and prosthetic hand controlled by EEG and EMG</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy), or simulated EMG &rarr; close and open command &rarr; supervisor (debounce, watchdog, E-STOP, force limit per finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a 3D hand.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose the control signal (EEG, EMG or both) and a data source (manual states, a recording, or the serial port). For EMG, move the muscle slider. 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF run report. 5) Use <b>Test conditions</b> to break a sensor, weaken the battery or remove the object, and the page <b>Runs</b> to compare runs. 6) Turn the <b>3D hand</b> with the mouse; the colour of a finger shows its force. Press <b>F11</b> for the presentation mode, and the red <b>E-STOP</b> (or Esc) on any page to stop and open the hand. 7) With the ESP32 connected, choose <b>Live hardware</b>; the page <b>ESP32</b> shows the board and calibrates it.</p><h3>Real or simulated</h3><p>Only the EEG circuit and its recordings are real. The EMG signal, the controller, the exoskeleton and the prosthetic hand are simulated, and the classifier uses pseudo-labels. No test on patients was done.</p><h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p><h3>Where things are</h3><p>Codes: programs of the ESP32. 01_Hardware: wiring and parts. 03_CAD_SolidWorks: CAD. 04_MATLAB and 06_OpenSim: models. 11_Results: figures of the page Results. 12_Report: report and paper.</p>"})
 TXT["ar"].update({"export_xlsx": "تصدير Excel (.xlsx)", "export_pdf": "تصدير تقرير PDF", "demo": "وضع العرض (سيناريو تلقائي)", "export": "تصدير التشغيل (CSV + PNG)", "console": "سجل الأحداث", "tab_live": "مباشر", "tab_results": "النتائج", "tab_about": "عن المشروع",
     "gauge_force": "قوة القبضة", "gauge_q": "الإغلاق", "control": "إشارة التحكم", "ctl_EEG": "EEG (المخ)", "ctl_EMG": "EMG (العضلة، محاكاة)", "ctl_EEG+EMG": "EEG + EMG مع بعض", "effort": "انقباض العضلة (EMG محاكاة)", "emg_lost": "قطب الـ EMG مفصول", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب الإغلاق المحاكى)",
     "exported": "اتصدّر في {p}", "demo_on": "بدأ العرض (سيناريو إشارة التحكم المختارة)", "pick_result": "شكل النتيجة",
-    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>هيكل خارجي لليد ويد صناعية بالتحكم من EEG و EMG</b><br>جامعة بنها - كلية الهندسة - Biomechatronics (MAM 433)</p><h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها: نافذة EEG &larr; 13 feature &larr; حالة من Random Forest (Relaxed / Focused / Sleepy) &larr; supervisor &larr; PID &larr; موديل الموتور والجهاز &larr; رسومات وعدادات وعرض CAD.</p><h3>الاستخدام</h3><p>اختار الجهاز من الصندوق فوق، واختار مصدر البيانات، واضغط Start أو Demo mode، وبعدها Export لحفظ CSV/PNG أو Excel أو تقرير PDF.</p><h3>حقيقي ولا محاكاة</h3><p>دايرة الـ EEG وتسجيلاتها هي الجزء الحقيقي الوحيد. الـ EMG والأجهزة والتحكم محاكاة، ومفيش تجربة على مرضى. تصميم الحالة الأولى HERO من Araujo et al. 2021 برخصة CC BY-NC-SA 4.0.</p><h3>الملفات</h3><p>12_Report التقرير، 03_CAD_SolidWorks الـ CAD، 11_Results صور النتائج اللي في تبويب النتائج.</p>"})
+    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>هيكل خارجي لليد ويد صناعية بالتحكم من EEG و EMG</b><br>جامعة بنها - كلية الهندسة - Biomechatronics (MAM 433)</p><h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها: نافذة EEG &larr; 13 feature &larr; حالة من Random Forest (Relaxed / Focused / Sleepy) &larr; supervisor &larr; PID &larr; موديل الموتور والجهاز &larr; رسومات وعدادات وإيد 3D.</p><h3>الاستخدام</h3><p>اختار الجهاز من الصندوق فوق، واختار مصدر البيانات، واضغط Start أو Demo mode، وبعدها Export لحفظ CSV/PNG أو Excel أو تقرير PDF.</p><h3>حقيقي ولا محاكاة</h3><p>دايرة الـ EEG وتسجيلاتها هي الجزء الحقيقي الوحيد. الـ EMG والأجهزة والتحكم محاكاة، ومفيش تجربة على مرضى. تصميم الحالة الأولى HERO من Araujo et al. 2021 برخصة CC BY-NC-SA 4.0.</p><h3>الملفات</h3><p>12_Report التقرير، 03_CAD_SolidWorks الـ CAD، 11_Results صور النتائج اللي في تبويب النتائج.</p>"})
 MODE_AR = {"GRASP": "قبض", "OPEN": "فتح", "DROWSY-RELEASE": "تحرير (نعاس)", "WATCHDOG": "Watchdog", "SIGNAL-LOST": "فقد إشارة", "SENSOR-FAULT": "عطل حساس", "E-STOP": "طوارئ", "init": "بدء", "GRASP-FORCE-LIMIT": "قبض (حد القوة)"}
 
 TXT["en"].update({"tab_act": "Actuators", "tab_board": "ESP32", "tab_runs": "Runs", "cond": "Test conditions", "fault": "Fault", "object": "Object in the hand", "flimit": "Force limit",
@@ -129,6 +134,18 @@ TXT["ar"].update({"tab_act": "المواتير", "tab_board": "ESP32", "tab_runs
     "send_pc": "ابعت حالة الـ EEG من الكمبيوتر للوحة", "board_cmd": "الأوامر", "board_msg": "رسائل اللوحة", "send": "إرسال", "runs_hint": "كل تجربة بتخلص بتتضاف هنا. اختار تجربة أو أكتر للمقارنة.",
     "save_table": "حفظ الجدول (CSV)", "clear": "مسح"})
 FAULTS = ("f_none", "f_wire", "f_low", "f_pos", "f_bat")
+TXT["en"].update({"keys": "Keys: F5 start, F6 pause, F7 demo, F11 presentation, Esc E-STOP, Ctrl+P PDF report", "estop_btn": "E-STOP", "estop_on": "STOPPED: press to release", "estop_tip": "Stops and opens the hand on every page (key: Esc)",
+    "present": "Presentation", "present_tip": "Full screen with large text (key: F11)", "exit_present": "Exit (F11)", "next_dev": "Other device", "last": "Last session", "no_last": "No session on this computer yet",
+    "last_txt": "{time}   |   {control}   |   {grasps} grasps   |   {force:.1f} N", "start_btn": "Start", "demo_btn": "Demo", "gauge_p": "Pressure", "of_limit": "of the limit", "touched": "object touched", "closed_empty": "closed, no object",
+    "src1_emg": "Muscle slider (no EEG)", "emg_ok": "EMG electrode: connected", "emg_bad": "EMG electrode: off", "mental": "mental state", "limit_txt": "force limit = 100 % pressure", "turn": "Drag: turn    Wheel: zoom    Double click: first view",
+    "v_main": "Start", "v_back": "Back", "v_palm": "Palm", "v_side": "Side", "touch": "touch", "limit": "limit", "f_index": "Index", "f_middle": "Middle", "f_ring": "Ring", "f_little": "Little", "f_thumb": "Thumb", "eeg_v": "EEG [V]", "emg_c": "EMG command",
+    "force_ax": "grip force [N]", "clo_ax": "closure [%]", "reference": "reference", "closure_l": "closure", "welcome_hint": "Choose a device to start, or press Demo for an automatic run"})
+TXT["ar"].update({"keys": "الاختصارات: F5 ابدأ، F6 إيقاف مؤقت، F7 عرض، F11 وضع المناقشة، Esc طوارئ، Ctrl+P تقرير PDF", "estop_btn": "إيقاف طوارئ", "estop_on": "متوقف: اضغط للإلغاء", "estop_tip": "بيوقف الإيد ويفتحها من أي صفحة (زرار Esc)",
+    "present": "وضع المناقشة", "present_tip": "شاشة كاملة بخط كبير (زرار F11)", "exit_present": "خروج (F11)", "next_dev": "الجهاز التاني", "last": "آخر جلسة", "no_last": "مفيش جلسات على الجهاز ده لسه",
+    "last_txt": "\u2066{time}\u2069   |   \u2066{control}\u2069   |   \u2067{grasps} قبضة\u2069   |   \u2066{force:.1f} N\u2069", "start_btn": "ابدأ", "demo_btn": "عرض تلقائي", "gauge_p": "الضغط", "of_limit": "من الحد", "touched": "لمست الجسم", "closed_empty": "مقفولة من غير جسم",
+    "src1_emg": "مؤشر العضلة (بدون EEG)", "emg_ok": "قطب الـ EMG: متوصل", "emg_bad": "قطب الـ EMG: مفصول", "turn": "اسحب: لف    العجلة: تقريب    ضغطتين: المنظر الأول",
+    "v_main": "البداية", "v_back": "الضهر", "v_palm": "الكف", "v_side": "الجنب", "touch": "لمس", "limit": "الحد", "f_index": "السبابة", "f_middle": "الوسطى", "f_ring": "البنصر", "f_little": "الخنصر", "f_thumb": "الإبهام",
+    "row:pressure [% of limit]": "الضغط [% من الحد]", "welcome_hint": "اختار جهاز وابدأ، أو اضغط عرض تلقائي"})
 ACT_COLORS = ("#0d9488", "#7c3aed", "#d97706", "#2563eb", "#be123c")
 
 
@@ -168,7 +185,7 @@ def apply_theme(app) -> None:
         f"QPushButton:hover{{border-color:#0d9488;}} QPushButton:disabled{{color:{th['muted']};}}"
         f"QGroupBox{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:9px; margin-top:18px; padding-top:8px; font-weight:600;}}"
         "QGroupBox::title{subcontrol-origin:margin; left:8px;}"
-        f"QTabWidget::pane{{border:none;}} QTabBar::tab{{background:transparent; color:{th['muted']}; padding:8px 20px; min-width:64px; font-weight:600; border-bottom:3px solid transparent;}}"
+        f"QTabWidget::pane{{border:none;}} QTabBar::tab{{background:transparent; color:{th['muted']}; padding:8px 14px; min-width:88px; font-weight:600; border-bottom:3px solid transparent;}}"
         f"QTabBar::tab:selected{{color:#0d9488; border-bottom:3px solid #0d9488;}} QTabBar::tab:hover{{color:{th['fg']};}}"
         f"QHeaderView::section{{background:{th['bg']}; color:{th['fg']}; border:none; border-bottom:1px solid {th['grid']}; padding:5px; font-weight:600;}}"
         f"QTableWidget{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:7px; gridline-color:{th['bg']};}}"
@@ -189,14 +206,20 @@ def apply_theme(app) -> None:
 CASE_NAMES = {1: {"en": "Hand Exoskeleton (weak hand, EEG + EMG)", "ar": "هيكل خارجي لليد (يد ضعيفة، EEG + EMG)"},
               2: {"en": "Prosthetic Hand (forearm amputation, EEG + EMG)", "ar": "يد صناعية (بتر الساعد، EEG + EMG)"}}
 CASES: dict = {
-    1: dict(params=exoskeleton, frames="cad_frames", fax=4.0, color="#0d9488", rod_max=81.9,
-            note_en="HERO exoskeleton: 3 actuators push the finger cables. Closure 100 % = fingers touch the cup",
-            note_ar="هيكل HERO: 3 مواتير بتزق كابلات الصوابع. الإغلاق 100 % = الصوابع لمست الكوباية"),
-    2: dict(params=prosthetic_hand, frames="cad_frames_case2", fax=9.0, color="#7c3aed", rod_max=45.0,
-            note_en="5 linear actuators bend the fingers through linkages. Closure 100 % = fingers touch the 40 mm object",
-            note_ar="5 مواتير خطية بتتني الصوابع بوصلات. الإغلاق 100 % = الصوابع لمست الجسم 40 مم"),
+    1: dict(params=exoskeleton, frames="cad_frames", fax=4.0, color="#0d9488", rod_max=81.9, model="case1.npz", fingers=(0, 1, 1, 0, 2),
+            views={"v_back": ((0, -.25, 1), (0, 1, 0)), "v_palm": ((-.25, .15, -1), (0, 1, 0)), "v_side": ((-1, .15, .1), (0, 0, 1))},
+            card_en="HERO glove for a weak hand. 3 actuators push and pull the cables on the back of the fingers.",
+            card_ar="جوانتي HERO لليد الضعيفة. 3 مواتير بتزق وتشد كابلات على ضهر الصوابع.",
+            note_en="HERO exoskeleton: 3 actuators push the finger cables. 100 % closure = the fingers touch the cup",
+            note_ar="هيكل HERO: 3 مواتير بتزق كابلات الصوابع. إغلاق 100 % = الصوابع لمست الكوباية"),
+    2: dict(params=prosthetic_hand, frames="cad_frames_case2", fax=9.0, color="#7c3aed", rod_max=45.0, model="case2.npz", fingers=(0, 1, 2, 3, 4),
+            views={"v_back": ((0, -.25, 1), (0, 1, 0)), "v_palm": ((.15, .15, -1), (0, 1, 0)), "v_side": ((1, .1, .1), (0, 0, 1))},
+            card_en="Full hand for a forearm amputation. 5 linear actuators, one for each finger, and a thumb servo.",
+            card_ar="يد كاملة لبتر الساعد. 5 مواتير خطية، واحد لكل صباع، وسيرفو للإبهام.",
+            note_en="5 linear actuators bend the fingers through linkages. 100 % closure = the fingers touch the 40 mm object",
+            note_ar="5 مواتير خطية بتتني الصوابع بوصلات. إغلاق 100 % = الصوابع لمست الجسم 40 مم"),
 }
-CLOSURE_MAX = 180.0          # % on the plots; above 100 % the soft pads and the object are compressed
+CLOSURE_MAX = 118.0          # top of the closure plot; 100 % = object touched, what comes after is shown as pressure (force / force limit)
 
 TICK_MS = 40                 # GUI tick; the control loop runs at 1 kHz inside it
 PLOT_EVERY = 5               # redraw plots every N ticks
@@ -244,6 +267,24 @@ class Engine:
     @property
     def closure(self) -> float:
         return self.sim.plant.closure
+
+    @property
+    def closing(self) -> float:
+        """Closure on the screen: 0 % = open, 100 % = object touched (or fully closed without an object)."""
+        return min(100.0, max(0.0, self.closure))
+
+    @property
+    def pressure(self) -> float:
+        """Pressure on the object after the touch: highest fingertip force in % of the force limit."""
+        return 100.0 * float(self.sim.plant.tip_force.max()) / self.params.N_limit
+
+    def fingers(self) -> tuple:
+        """Relative travel for the 3D model and fingertip force [N] of index, middle, ring, little and thumb."""
+        pl, p, i = self.sim.plant, self.params, list(self.cp["fingers"])
+        x, touch = (pl.s / p.stroke, p.s_contact / p.stroke) if self.case == 1 else ((pl.s - p.s_open) / (p.s_contact - p.s_open), np.ones(len(p.stroke)))
+        if pl.object_present:
+            x = np.minimum(x, 1.03 * touch)                      # the rest of the travel compresses the soft pads
+        return x[i], pl.tip_force[i]
 
     @property
     def reference(self) -> float:
@@ -472,53 +513,449 @@ class SettingsDialog(QDialog):
                 "hist": self.c_hist.currentData(), "speed": self.c_speed.currentData(), "feats": self.k_feats.isChecked()}
 
 
-class WelcomePage(QWidget):
-    """Page 1: logos, project / university / course lines and the Start Application button."""
+# ------------------------------------------------------------------ last session of each device (shown on the welcome page)
+def last_sessions() -> dict:
+    try:
+        d = json.loads((OUT_BASE / "last_session.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
-    def __init__(self, on_start, on_settings) -> None:
+
+def save_session(case: int, **values) -> None:
+    d = last_sessions()
+    d[str(case)] = values
+    try:
+        OUT_BASE.mkdir(parents=True, exist_ok=True)
+        (OUT_BASE / "last_session.json").write_text(json.dumps(d, indent=1), encoding="utf-8")
+    except OSError:                                              # read-only folder: the program works without it
+        pass
+
+
+MODELS: dict = {}
+
+
+def hand_model(case: int) -> Hand3D:
+    """3D model of a device, loaded once."""
+    if case not in MODELS:
+        MODELS[case] = Hand3D(HERE / "models3d" / CASES[case]["model"])
+    return MODELS[case]
+
+
+def rgba_pixmap(a: np.ndarray, ratio: float = 1.0) -> QPixmap:
+    pm = QPixmap.fromImage(QImage(a.tobytes(), a.shape[1], a.shape[0], 4 * a.shape[1], QImage.Format_RGBA8888))
+    pm.setDevicePixelRatio(ratio)
+    return pm
+
+
+def estop_button(size: int) -> QPushButton:
+    b = QPushButton(T("estop_btn"))
+    b.setCheckable(True)
+    b.setToolTip(T("estop_tip"))
+    b.setFocusPolicy(Qt.NoFocus)
+    b.setStyleSheet(f"QPushButton{{background:#dc2626; color:white; font-weight:800; font-size:{size}px; border:3px solid #991b1b; border-radius:10px; padding:2px 10px;}}"
+                    f"QPushButton:hover{{background:#b91c1c;}} QPushButton:checked{{background:#fde047; color:#7f1d1d; border-color:#dc2626; font-size:{int(size * .78)}px;}}")
+    return b
+
+
+class Gauge(QWidget):
+    """Horizontal bar with a large value on the left and a short remark on the right."""
+
+    def __init__(self, height: int = 34, size: int = 11) -> None:
+        super().__init__()
+        self.setFixedHeight(height)
+        self.font_ = QFont("Arial", size, QFont.Bold)
+        self.v, self.left, self.right, self.color = 0.0, "", "", QColor("#0d9488")
+
+    def set(self, v: float, left: str, right: str, color) -> None:
+        c = QColor(color) if isinstance(color, str) else QColor.fromRgbF(*(float(k) for k in color))
+        new = (min(1.0, max(0.0, float(v))), left, right, c)
+        if new != (self.v, self.left, self.right, self.color):
+            self.v, self.left, self.right, self.color = new
+            self.update()
+
+    def paintEvent(self, _ev) -> None:  # noqa: N802
+        th, q = TH(), QPainter(self)
+        q.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(r, 8, 8)
+        q.fillPath(path, QColor(th["bg"]))
+        q.setClipPath(path)
+        w = r.width() * self.v
+        rtl = self.layoutDirection() == Qt.RightToLeft
+        c = QColor(self.color)
+        c.setAlpha(150)
+        q.fillRect(QRectF(r.right() - w if rtl else r.left(), r.top(), w, r.height()), c)
+        q.setClipping(False)
+        q.setPen(QPen(QColor(th["grid"]), 1))
+        q.drawPath(path)
+        q.setPen(QColor(th["fg"]))
+        q.setFont(self.font_)
+        t = r.adjusted(12, 0, -12, 0)
+        q.drawText(t, Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft), self.left)
+        fm = q.fontMetrics()
+        if fm.horizontalAdvance(self.left) + fm.horizontalAdvance(self.right) + 16 < t.width():
+            q.drawText(t, Qt.AlignVCenter | (Qt.AlignLeft if rtl else Qt.AlignRight), self.right)
+
+
+class HandView(QWidget):
+    """3D hand. Drag = turn, right button = move, wheel = zoom, double click = first view.
+    The colour of each finger shows its fingertip force: green = touch, yellow = half of the limit, red = at the limit."""
+
+    def __init__(self, big: bool = False) -> None:
+        super().__init__()
+        self.big, self.case = big, 1
+        self.x, self.f, self.lim, self.obj = np.zeros(5), np.zeros(5), 1.0, True
+        self._key, self._pm, self._mouse = None, None, None
+        self.setCursor(Qt.OpenHandCursor)
+        self.setToolTip("" if big else T("turn"))
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 8, 8, 8)
+        h = QHBoxLayout()
+        h.addStretch(1)
+        th = TH()
+        for key in ("v_main", "v_back", "v_palm", "v_side"):
+            b = QPushButton(T(key))
+            b.setCursor(Qt.ArrowCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.setStyleSheet(f"QPushButton{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:6px; padding:{'6px 16px' if big else '3px 9px'}; font-size:{18 if big else 12}px;}} QPushButton:hover{{border-color:#0d9488;}}")
+            b.clicked.connect(lambda _=False, k=key: self.look(k))
+            h.addWidget(b)
+        lay.addLayout(h)
+        lay.addStretch(1)
+
+    def set_case(self, case: int) -> None:
+        self.case = case
+        self.look("v_main")
+
+    def set_pose(self, x, force, limit: float, show_object: bool) -> None:
+        self.x, self.f, self.lim, self.obj = np.asarray(x, float), np.asarray(force, float), float(limit), bool(show_object)
+        if self._state() != self._key:
+            self.update()
+
+    def look(self, key: str) -> None:
+        hand_model(self.case).reset_view(*CASES[self.case]["views"].get(key, ()))
+        self.update()
+
+    def _state(self) -> tuple:
+        m = hand_model(self.case)
+        return (self.case, self.width(), self.height(), self.obj, tuple(np.round(self.x, 3)), tuple(np.round(self.f / self.lim, 2)), tuple(np.round(m.R, 4).ravel()), m.zoom, tuple(m.pan), SET["theme"], SET["lang"])
+
+    # ---- mouse
+    def mousePressEvent(self, ev) -> None:  # noqa: N802
+        self._mouse = ev.pos()
+        self.setCursor(Qt.ClosedHandCursor)
+
+    def mouseReleaseEvent(self, _ev) -> None:  # noqa: N802
+        self._mouse = None
+        self.setCursor(Qt.OpenHandCursor)
+
+    def mouseMoveEvent(self, ev) -> None:  # noqa: N802
+        if self._mouse is None:
+            return
+        d, self._mouse = ev.pos() - self._mouse, ev.pos()
+        m = hand_model(self.case)
+        if ev.buttons() & Qt.RightButton:
+            m.pan += (d.x(), d.y())
+        else:
+            m.rotate(d.x(), d.y())
+        self.update()
+
+    def mouseDoubleClickEvent(self, _ev) -> None:  # noqa: N802
+        self.look("v_main")
+
+    def wheelEvent(self, ev) -> None:  # noqa: N802
+        hand_model(self.case).set_zoom(1.0015 ** ev.angleDelta().y())
+        self.update()
+
+    # ---- picture
+    def paintEvent(self, _ev) -> None:  # noqa: N802
+        th, W, H = TH(), self.width(), self.height()
+        foot = 84 if self.big else 56
+        key = self._state()
+        if key != self._key:
+            k = min(self.devicePixelRatioF(), 2.0)
+            m = hand_model(self.case)
+            pan, m.pan = m.pan, m.pan * k
+            self._pm = rgba_pixmap(m.render(int(W * k), int((H - foot) * k), self.x, self.f / self.lim, self.obj), k)
+            m.pan, self._key = pan, key
+        q = QPainter(self)
+        q.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        r = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, 10, 10)
+        g = QLinearGradient(0, 0, 0, H)
+        for p, c in ((0, "#ffffff"), (1, "#e2e8f0")) if SET["theme"] == "light" else ((0, "#64748b"), (1, "#334155")):
+            g.setColorAt(p, QColor(c))
+        q.fillPath(path, g)
+        q.setClipPath(path)
+        q.drawPixmap(0, 0, self._pm)
+        # force of each finger
+        q.setClipping(False)
+        q.fillRect(QRectF(1, H - foot, W - 2, foot - 6), QColor(th["panel"]))
+        q.setPen(QPen(QColor(th["grid"]), 1))
+        q.drawPath(path)
+        q.setLayoutDirection(Qt.LeftToRight)                     # "2.9 N" also on the Arabic screen
+        w = W / 5.0
+        order = range(4, -1, -1) if self.layoutDirection() == Qt.RightToLeft else range(5)
+        f1, f2 = QFont("Arial", 13 if self.big else 8), QFont("Arial", 17 if self.big else 10, QFont.Bold)
+        for n, i in enumerate(order):
+            ratio, x0 = self.f[i] / self.lim, n * w + 8
+            q.setFont(f1)
+            q.setPen(QColor(th["muted"]))
+            q.drawText(QRectF(x0, H - foot + 3, w - 16, foot * .3), Qt.AlignCenter, T("f_" + FINGERS[i]))
+            q.setFont(f2)
+            q.setPen(QColor(th["fg"]))
+            q.drawText(QRectF(x0, H - foot + 3 + foot * .28, w - 16, foot * .36), Qt.AlignCenter, f"{self.f[i]:.1f} N")
+            bar = QRectF(x0, H - foot * .23, w - 16, 6)
+            q.setPen(Qt.NoPen)
+            q.setBrush(QColor(th["grid"]))
+            q.drawRoundedRect(bar, 3, 3)
+            if ratio > 0.005:
+                q.setBrush(QColor.fromRgbF(*force_color(ratio)))
+                q.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * min(1.0, ratio), 6), 3, 3)
+        # colour scale
+        s = 1.5 if self.big else 1.0
+        x0, y0, h = 14 * s, 48 * s, 90 * s
+        g = QLinearGradient(QPointF(0, y0 + h), QPointF(0, y0))
+        for p in np.linspace(0, 1, 9):
+            g.setColorAt(float(p), QColor.fromRgbF(*force_color(float(p))))
+        q.setBrush(g)
+        q.drawRoundedRect(QRectF(x0, y0, 8 * s, h), 3, 3)
+        q.setFont(f1)
+        q.setPen(QColor("#334155" if SET["theme"] == "light" else "#e2e8f0"))
+        q.drawText(QPointF(x0 + 13 * s, y0 + 9 * s), T("limit"))
+        q.drawText(QPointF(x0 + 13 * s, y0 + h), T("touch"))
+        if not self.big and W > 330:
+            w_ = q.fontMetrics().horizontalAdvance(T("turn")) + 20
+            box = QRectF((W - w_) / 2, H - foot - 24, w_, 19)
+            c = QColor(th["panel"])
+            c.setAlpha(205)
+            pen = q.pen()
+            q.setPen(Qt.NoPen)
+            q.setBrush(c)
+            q.drawRoundedRect(box, 9, 9)
+            q.setPen(pen if SET["theme"] == "light" else QColor(th["fg"]))
+            q.drawText(box, Qt.AlignCenter, T("turn"))
+
+
+class WelcomePage(QWidget):
+    """Page 1: logos, project lines and one card per device (picture, last session, Start and Demo buttons)."""
+
+    def __init__(self, on_start, on_demo, on_settings, last: dict) -> None:
         super().__init__()
         th = TH()
-        self.setStyleSheet(f"background:{th['bg']};")
+        lang = SET["lang"]
+        self.setObjectName("welcome")
+        self.setStyleSheet(f"QWidget#welcome{{background:{th['bg']};}}")
         v = QVBoxLayout(self)
-        bar = QHBoxLayout()
-        bar.addStretch(1)
-        bar.addWidget(settings_bar(on_settings))
-        v.addLayout(bar)
-        v.addStretch(2)
+        v.setContentsMargins(36, 18, 36, 18)
         top = QHBoxLayout()
+        for stem, w in (("university_logo", 118), ("faculty_logo", 98), ("department_logo", 98)):
+            top.addWidget(logo_label(stem, 86, w))
         top.addStretch(1)
-        top.addWidget(logo_label("university_logo", 140, 240))   # university logo
-        top.addStretch(2)
-        top.addWidget(logo_label("faculty_logo", 140, 240))      # faculty logo
-        top.addStretch(2)
-        top.addWidget(logo_label("department_logo", 140, 240))   # department logo
-        top.addStretch(1)
+        top.addWidget(settings_bar(on_settings))
         v.addLayout(top)
-        v.addSpacing(20)
-        lines = WELCOME_LINES_AR if SET["lang"] == "ar" else WELCOME_LINES_EN
-        sizes = (28, 28, 24, 22, 18)
-        for i, txt in enumerate(lines):
+        v.addStretch(1)
+        lines = WELCOME_LINES_AR if lang == "ar" else WELCOME_LINES_EN
+        for txt, size, bold, col in ((lines[0], 25, True, "#0d9488" if SET["theme"] == "light" else "#2dd4bf"), ("   |   ".join(lines[1:3]), 15, True, th["fg"]), (lines[-1], 13, False, th["muted"])):
             lb = QLabel(txt)
             lb.setAlignment(Qt.AlignCenter)
-            lb.setFont(QFont("Arial", sizes[i], QFont.Bold if i < 3 else QFont.Normal))
-            lb.setStyleSheet(f"color:{'#0d9488' if i == 0 else th['fg']};")
+            lb.setWordWrap(True)
+            lb.setFont(QFont("Arial", size, QFont.Bold if bold else QFont.Normal))
+            lb.setStyleSheet(f"color:{col};")
             v.addWidget(lb)
-        v.addSpacing(30)
-        hb = QHBoxLayout()
-        hb.addStretch(1)
-        for cs, colr in ((1, "#0d9488"), (2, "#7c3aed")):
-            if cs not in CASES:
-                continue
-            b = QPushButton(T("start_app") + "\n" + CASE_NAMES[cs][SET["lang"] if SET["lang"] in ("en", "ar") else "en"])
-            b.setFont(QFont("Arial", 12, QFont.Bold))
-            b.setFixedSize(500, 84)
-            b.setStyleSheet(f"QPushButton{{background:{colr};color:white;border-radius:10px;}} QPushButton:hover{{background:#111827;}}")
-            b.clicked.connect(lambda _=False, c=cs: on_start(c))
-            hb.addWidget(b)
-            hb.addSpacing(16)
-        hb.addStretch(1)
-        v.addLayout(hb)
-        v.addStretch(3)
+        v.addSpacing(18)
+        row = QHBoxLayout()
+        row.setSpacing(30)
+        row.addStretch(1)
+        for case in sorted(CASES):
+            row.addWidget(self._card(case, last.get(str(case)), on_start, on_demo))
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addStretch(1)
+        hint = QLabel(T("welcome_hint"))
+        hint.setAlignment(Qt.AlignCenter)
+        hint.setStyleSheet(f"color:{th['muted']}; font-size:14px;")
+        v.addWidget(hint)
+
+    def _card(self, case: int, last, on_start, on_demo) -> QFrame:
+        th, cp, lang = TH(), CASES[case], SET["lang"]
+        col = cp["color"]
+        fr = QFrame()
+        fr.setObjectName("card")
+        fr.setFixedWidth(500)
+        fr.setStyleSheet(f"QFrame#card{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:16px;}} QFrame#card:hover{{border:2px solid {col};}} QLabel{{background:transparent; border:none;}}")
+        v = QVBoxLayout(fr)
+        v.setContentsMargins(18, 14, 18, 18)
+        v.setSpacing(8)
+        m = hand_model(case)
+        keep = m.R, m.zoom, m.pan
+        m.reset_view()
+        m.zoom = 1.22
+        x = np.full(5, 0.52 if case == 1 else 0.85)
+        k = 2.0
+        pic = QLabel()
+        pic.setAlignment(Qt.AlignCenter)
+        pic.setPixmap(rgba_pixmap(m.render(int(460 * k), int(250 * k), x, np.zeros(5), True), k))
+        pic.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #ffffff,stop:1 #e2e8f0); border-radius:10px;" if SET["theme"] == "light" else
+                          "background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #64748b,stop:1 #334155); border-radius:10px;")
+        m.R, m.zoom, m.pan = keep
+        v.addWidget(pic)
+        name = QLabel(CASE_NAMES[case][lang].split(" (")[0])
+        name.setFont(QFont("Arial", 19, QFont.Bold))
+        name.setStyleSheet(f"color:{col if SET['theme'] == 'light' else ('#2dd4bf' if case == 1 else '#a78bfa')};")
+        text = QLabel(cp["card_" + lang])
+        text.setWordWrap(True)
+        text.setMinimumHeight(44)
+        text.setStyleSheet("font-size:14px;")
+        info = QLabel(f"{T('last')}:  " + (T("last_txt", **last) if last else T("no_last")))
+        info.setStyleSheet(f"color:{th['muted']}; font-size:13px;")
+        for w in (name, text, info):
+            v.addWidget(w)
+        h = QHBoxLayout()
+        for txt, fn, css, stretch in (("\u25B6  " + T("start_btn"), on_start, f"background:{col}; color:white; border:2px solid {col};", 3),
+                                      (T("demo_btn"), on_demo, f"background:{th['panel']}; color:{th['fg']}; border:2px solid {col};", 2)):
+            b = QPushButton(txt)
+            b.setMinimumHeight(48)
+            b.setStyleSheet(f"QPushButton{{{css} font-size:17px; font-weight:700; border-radius:10px;}} QPushButton:hover{{background:#111827; color:white; border-color:#111827;}}")
+            b.clicked.connect(lambda _=False, f=fn: f(case))
+            h.addWidget(b, stretch)
+        v.addLayout(h)
+        return fr
+
+
+class PresentPage(QWidget):
+    """Presentation mode (F11): the hand, the state, closure and pressure, two plots and a large E-STOP. Uses the engine and the controls of the main window."""
+
+    def __init__(self, win) -> None:
+        super().__init__()
+        self.win, th = win, TH()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 14, 24, 16)
+        v.setSpacing(12)
+        top = QHBoxLayout()
+        self.title = QLabel()
+        self.title.setFont(QFont("Arial", 27, QFont.Bold))
+        top.addWidget(logo_label("university_logo", 58, 80))
+        top.addWidget(logo_label("faculty_logo", 58, 66))
+        top.addWidget(self.title, 1)
+        self.big = f"QPushButton{{background:{th['panel']}; color:{th['fg']}; border:2px solid {th['grid']}; border-radius:10px; font-size:18px; font-weight:700; padding:8px 16px;}} QPushButton:hover{{border-color:#0d9488;}} QPushButton:checked{{background:#0d9488; color:white; border-color:#0d9488;}}"
+        top.addWidget(self._button(T("exit_present"), win._toggle_present))
+        v.addLayout(top)
+        mid = QHBoxLayout()
+        mid.setSpacing(16)
+        self.view = HandView(big=True)
+        mid.addWidget(self.view, 11)
+        right = QVBoxLayout()
+        right.setSpacing(12)
+        self.state = QLabel("-")
+        self.state.setAlignment(Qt.AlignCenter)
+        self.state.setFont(QFont("Arial", 25, QFont.Bold))
+        self.state.setMinimumHeight(104)
+        self.state.setMinimumWidth(420)
+        right.addWidget(self.state)
+        self.bar_q, self.bar_p = Gauge(70, 22), Gauge(70, 22)
+        right.addWidget(self.bar_q)
+        right.addWidget(self.bar_p)
+        self.fig = Figure(figsize=(6, 5), tight_layout=True)
+        self.ax = list(self.fig.subplots(2, 1))
+        self.lines = [a.plot([], [], lw=2.4)[0] for a in self.ax]
+        self.lim = self.ax[1].axhline(1, color="#dc2626", ls="--", lw=1.8)
+        self.canvas = FigureCanvas(self.fig)
+        right.addWidget(self.canvas, 1)
+        mid.addLayout(right, 10)
+        v.addLayout(mid, 1)
+        low = QHBoxLayout()
+        low.setSpacing(12)
+        low.addWidget(self._button("\u25B6  " + T("start"), win._start))
+        low.addWidget(self._button(T("pause"), win._pause))
+        low.addWidget(self._button(T("demo_btn"), win._demo_start))
+        low.addSpacing(18)
+        self.b_ctl = []
+        for i, c in enumerate(SOURCES):
+            b = self._button(c, lambda i=i: win.cmb_ctl.setCurrentIndex(i))
+            b.setCheckable(True)
+            self.b_ctl.append(b)
+            low.addWidget(b)
+        low.addSpacing(18)
+        low.addWidget(self._button(T("next_dev"), lambda: win._set_case(3 - win.case)))
+        low.addSpacing(18)
+        self.btn_estop = estop_button(30)
+        self.btn_estop.setFixedHeight(72)
+        self.btn_estop.setMinimumWidth(230)
+        self.btn_estop.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_estop.toggled.connect(win._set_estop)
+        low.addWidget(self.btn_estop)
+        v.addLayout(low)
+
+    def _button(self, txt: str, fn) -> QPushButton:
+        b = QPushButton(txt)
+        b.setMinimumHeight(58)
+        b.setFocusPolicy(Qt.NoFocus)
+        b.setStyleSheet(self.big)
+        b.clicked.connect(lambda _=False: fn())
+        return b
+
+    def setup(self) -> None:
+        """Take the device, the control signal and the theme of the main window."""
+        w, th = self.win, TH()
+        cp = CASES[w.case]
+        self.title.setText(CASE_NAMES[w.case][SET["lang"]].split(" (")[0])
+        self.title.setStyleSheet(f"color:{cp['color'] if SET['theme'] == 'light' else ('#2dd4bf' if w.case == 1 else '#a78bfa')};")
+        if self.view.case != w.case:
+            self.view.set_case(w.case)
+        ctl = w._control()
+        for b, c in zip(self.b_ctl, SOURCES):
+            b.setChecked(c == ctl)
+        self.kind = "U" if ctl == "EMG" else "st" if w.cmb_src.currentIndex() == 1 else "eeg"
+        a, f = self.ax
+        w._style_axes(self.fig, self.ax)
+        a.set_ylabel({"U": "EMG command", "st": "mental state", "eeg": "EEG [V]"}[self.kind])
+        if self.kind == "st":
+            a.set_yticks([0, 1, 2])
+            a.set_yticklabels([STATE_NAMES[k] for k in range(3)])
+            a.set_ylim(-0.4, 2.4)
+        else:
+            a.yaxis.set_major_locator(AutoLocator())
+            a.yaxis.set_major_formatter(ScalarFormatter())
+            a.set_ylim(-0.05, 1.25)
+        f.set_ylabel("grip force [N]")
+        f.set_xlabel("time [s]")
+        f.set_ylim(-0.03 * cp["fax"], cp["fax"])
+        for x in self.ax:
+            x.tick_params(labelsize=14)
+            x.xaxis.label.set_size(14)
+            x.yaxis.label.set_size(14)
+        self.lines[0].set_color({"U": "#d97706", "st": "#0d9488", "eeg": th["eeg"]}[self.kind])
+        self.lines[0].set_drawstyle("steps-post" if self.kind == "st" else "default")
+        self.lines[0].set_linewidth(1.2 if self.kind == "eeg" else 2.4)
+        self.lines[1].set_color(cp["color"])
+
+    def set_state(self, badge: QLabel) -> None:
+        self.state.setText("\n".join(p.strip() for p in badge.text().split("|")))
+        self.state.setStyleSheet(badge.styleSheet())
+
+    def update_plots(self) -> None:
+        w, e = self.win, self.win.eng
+        h, a = w.hist, self.ax[0]
+        self.lim.set_ydata([e.params.N_limit] * 2)
+        t = np.fromiter(h["t"], float)
+        end = max(SET["hist"], t[-1] if t.size else 0.0)
+        self.lines[1].set_data(t, np.fromiter(h["F"], float))
+        self.ax[1].set_xlim(end - SET["hist"], end)
+        if self.kind == "eeg":
+            y = np.fromiter(w.eeg, float)
+            self.lines[0].set_data(np.arange(y.size) / e.fs, y)
+            a.set_xlim(0, max(EEG_SHOW_S, y.size / e.fs))
+            if y.size:
+                pad = max(0.02, 0.1 * float(np.ptp(y)))
+                a.set_ylim(float(y.min()) - pad, float(y.max()) + pad)
+        else:
+            self.lines[0].set_data(t, np.fromiter(h[self.kind], float))
+            a.set_xlim(end - SET["hist"], end)
+        self.canvas.draw_idle()
 
 
 class MainWindow(QMainWindow):
@@ -539,8 +976,9 @@ class MainWindow(QMainWindow):
         self.eeg_full: deque = deque(maxlen=400000)
         self.runs: list = []                                     # finished runs of this session (page "Runs")
         self._fault = "f_none"
+        self._demo_stop = False
         self._seen: dict = {}                                    # control signals and test conditions met during the run
-        self.hist = {k: deque() for k in ("t", "q", "ref", "F", "R", "U")}          # window shown on the plots
+        self.hist = {k: deque() for k in ("t", "q", "ref", "F", "R", "U", "st")}    # window shown on the plots
         self.full = {k: deque(maxlen=360000) for k in (*self.hist, "N", "P", "S", "V", "mode", "state")}      # whole run (up to 1 h), used by the exports
         self.tick_n = 0
         self._acc = 0.0
@@ -548,9 +986,12 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(self.stack)
         self.gui_page = None
         self.welcome = None
+        self.present = None
+        self._src_eeg = 0                                        # data source to go back to when EMG is switched off
         self._build()
         self._apply_case_widgets()
         self.stack.addWidget(self.gui_page)
+        self._make_present()
         self._make_welcome()
         self.stack.setCurrentWidget(self.welcome)
         self.timer = QTimer(self)
@@ -561,13 +1002,13 @@ class MainWindow(QMainWindow):
         self._on_source()
         self._on_control()
         for key, fn in (("F5", self._start), ("F6", self._pause), ("F7", self._demo_start), ("Esc", lambda: self.btn_estop.setChecked(not self.btn_estop.isChecked())),
-                        ("Ctrl+P", lambda: self._export_pdf())):
+                        ("F11", self._toggle_present), ("Ctrl+P", lambda: self._export_pdf())):
             QShortcut(QKeySequence(key), self, activated=fn)
 
     # ------------------------------------------------------------------ pages / settings
     def _make_welcome(self) -> None:
         old = self.welcome
-        self.welcome = WelcomePage(self._go_gui, self._on_setting)
+        self.welcome = WelcomePage(self._go_gui, self._go_demo, self._on_setting, last_sessions())
         self.stack.addWidget(self.welcome)
         if old is not None:
             self.stack.removeWidget(old)
@@ -577,6 +1018,44 @@ class MainWindow(QMainWindow):
         self._set_case(case)
         self.stack.setCurrentWidget(self.gui_page)
 
+    def _go_demo(self, case: int = 1) -> None:
+        self._go_gui(case)
+        self._demo_start()
+
+    def _make_present(self) -> None:
+        old = self.present
+        self.present = PresentPage(self)
+        self.stack.addWidget(self.present)
+        if old is not None:
+            self.stack.removeWidget(old)
+            old.deleteLater()
+
+    def _toggle_present(self) -> None:
+        """Presentation mode: full screen, large text, only the hand, the state, two gauges and two plots."""
+        if self.stack.currentWidget() is self.present:
+            self.stack.setCurrentWidget(self.gui_page)
+            self.statusBar().show()
+            self.showMaximized() if self._was_max else self.showNormal()
+        else:
+            self._was_max = self.isMaximized()
+            self.present.setup()
+            self.stack.setCurrentWidget(self.present)
+            self.statusBar().hide()
+            self.showFullScreen()
+
+    def _set_estop(self, on: bool) -> None:
+        """One emergency stop, two buttons (top of the GUI and presentation page)."""
+        self.eng.sim.sup.estop = on
+        if on and self.eng.t > 0 and not self.running:           # also a paused hand must open
+            self.running = True
+            self.btn_pause.setText(T("pause"))
+        for b in (self.btn_estop, self.present.btn_estop if self.present is not None else None):
+            if b is not None:
+                b.blockSignals(True)
+                b.setChecked(on)
+                b.setText(T("estop_on") if on else T("estop_btn"))
+                b.blockSignals(False)
+
     def _set_case(self, case: int) -> None:
         if case not in CASES:
             case = 1
@@ -584,6 +1063,7 @@ class MainWindow(QMainWindow):
             self._reset()
             self.case = case
             self.eng = Engine(case, self._control())
+            self.eng.sim.sup.estop = self.btn_estop.isChecked()
             self.eng.sim.effort = self.sl_emg.value() / 100.0
             self.eng.set_fault(self._fault)
             self.eng.sim.plant.object_present = self.chk_obj.isChecked()
@@ -595,10 +1075,9 @@ class MainWindow(QMainWindow):
     def _apply_case_widgets(self) -> None:
         cp = CASES[self.case]
         lang = SET["lang"] if SET["lang"] in ("en", "ar") else "en"
-        self.case_lbl.setText(CASE_NAMES[self.case][lang] + "   |   " + cp["note_" + lang])
-        self.case_lbl.setStyleSheet(f"background:{cp['color']}; color:white; font-weight:700; padding:5px; border-radius:5px;")
+        self.case_lbl.setText(cp["note_" + lang])
+        self.case_lbl.setStyleSheet(f"color:{cp['color'] if SET['theme'] == 'light' else ('#2dd4bf' if self.case == 1 else '#a78bfa')}; font-size:12px; font-weight:600;")
         self.setWindowTitle(PROJECT_TITLE + " - " + CASE_NAMES[self.case][lang])
-        self.bar_f.setRange(0, int(cp["fax"] * 100))
         self.lF.set_color(cp["color"])
         self.lQ.set_color(cp["color"])
         self._limit_default = CASES[self.case]["params"]().N_limit
@@ -607,6 +1086,9 @@ class MainWindow(QMainWindow):
         self._pid_default = (self.eng.params.kp, self.eng.params.ki, self.eng.params.kd)
         self._show_gains()
         self.cad_frames = self._load_cad_frames()
+        self.view.set_case(self.case)
+        if self.present is not None:
+            self.present.setup()
         self.canvas.draw_idle()
 
     def _open_settings(self) -> None:
@@ -616,6 +1098,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._apply_settings)
 
     def _go_home(self) -> None:
+        self._reset()                                            # the run goes to the page "Runs" and to "Last session"
+        self._make_welcome()
         self.stack.setCurrentWidget(self.welcome)
 
     def _on_setting(self, key: str, val) -> None:
@@ -641,6 +1125,9 @@ class MainWindow(QMainWindow):
         self._refresh_recordings()
         self.cmb_src.setCurrentIndex(src)
         self.cmb_ctl.setCurrentIndex(ctl)
+        self._on_control()
+        self._make_present()
+        self._set_estop(self.eng.sim.sup.estop)
         self._make_welcome()
         self.stack.setCurrentWidget(self.gui_page if on_gui else self.welcome)
 
@@ -650,39 +1137,48 @@ class MainWindow(QMainWindow):
         root = QWidget()
         self.gui_page = root
         v = QVBoxLayout(root)
-        top = QHBoxLayout()
-        top.addWidget(logo_label("university_logo", 72, 110))
-        top.addWidget(logo_label("faculty_logo", 72, 80))
+        v.setContentsMargins(10, 6, 10, 4)
+        v.setSpacing(4)
+        top = QHBoxLayout()                                      # one low row: logos, title, device, buttons, E-STOP
+        top.setSpacing(8)
+        for stem, w_ in (("university_logo", 56), ("faculty_logo", 46), ("department_logo", 46)):
+            top.addWidget(logo_label(stem, 42, w_))
+        names = QVBoxLayout()
+        names.setSpacing(0)
         title = QLabel(PROJECT_TITLE)
-        title.setFont(QFont("Arial", 16, QFont.Bold))
-        title.setWordWrap(True)
-        title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("color:#0d9488;")
-        top.addWidget(title, 1)
-        top.addWidget(logo_label("department_logo", 72, 120))
-        btn_col = QVBoxLayout()
-        self.cmb_case = QComboBox()
-        self.cmb_case.addItems([CASE_NAMES[c][SET["lang"] if SET["lang"] in ("en", "ar") else "en"] for c in sorted(CASES)])
-        self.cmb_case.currentIndexChanged.connect(lambda i: self._set_case(i + 1))
-        self.cmb_case.setMinimumHeight(34)
-        self.cmb_case.setStyleSheet(f"QComboBox{{background:{th['panel']}; color:{th['fg']}; border:2px solid #0d9488; border-radius:8px; font-weight:700; padding:2px 12px;}}"
-                                    "QComboBox:hover{border-color:#14b8a6;} QComboBox::drop-down{border:none; width:26px;}")
-        btn_col.addWidget(self.cmb_case)
-        b_set = QPushButton("\u2699  " + T("settings"))
-        b_home = QPushButton("\u2302  " + T("home"))
-        for b_ in (b_set, b_home):
-            b_.setMinimumHeight(34)
-            b_.setStyleSheet(f"QPushButton{{background:{th['panel']}; color:{th['fg']}; border:2px solid #0d9488; border-radius:8px; font-weight:700; padding:2px 12px;}}"
-                             "QPushButton:hover{background:#0d9488; color:white;}")
-        b_set.clicked.connect(self._open_settings)
-        b_home.clicked.connect(self._go_home)
-        btn_col.addWidget(b_set)
-        btn_col.addWidget(b_home)
-        top.addLayout(btn_col)
-        v.addLayout(top)
+        title.setFont(QFont("Arial", 12, QFont.Bold))
+        title.setStyleSheet("color:#0d9488;" if SET["theme"] == "light" else "color:#2dd4bf;")
         self.case_lbl = QLabel()
-        self.case_lbl.setAlignment(Qt.AlignCenter)
-        v.addWidget(self.case_lbl)
+        self.case_lbl.setFont(QFont("Arial", 9))
+        for lb in (title, self.case_lbl):
+            lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            names.addWidget(lb)
+        top.addLayout(names, 1)
+        flat = f"background:{th['panel']}; color:{th['fg']}; border:1px solid {th['grid']}; border-radius:8px; font-weight:700; padding:2px 10px;"
+        self.cmb_case = QComboBox()
+        self.cmb_case.addItems([CASE_NAMES[c][SET["lang"] if SET["lang"] in ("en", "ar") else "en"].split(" (")[0] for c in sorted(CASES)])
+        self.cmb_case.currentIndexChanged.connect(lambda i: self._set_case(i + 1))
+        self.cmb_case.setMinimumWidth(170)
+        self.cmb_case.setStyleSheet(f"QComboBox{{{flat}}} QComboBox:hover{{border-color:#0d9488;}} QComboBox::drop-down{{border:none; width:24px;}}")
+        b_pres = QPushButton("\u26F6  " + T("present"))
+        b_pres.setToolTip(T("present_tip"))
+        b_set = QPushButton("\u2699")
+        b_set.setToolTip(T("settings"))
+        b_home = QPushButton("\u2302")
+        b_home.setToolTip(T("home"))
+        for b_, fn in ((b_pres, self._toggle_present), (b_set, self._open_settings), (b_home, self._go_home)):
+            b_.setStyleSheet(f"QPushButton{{{flat}}} QPushButton:hover{{background:#0d9488; color:white;}}")
+            b_.clicked.connect(lambda _=False, f=fn: f())
+        for b_ in (b_set, b_home):
+            b_.setFixedWidth(42)
+            b_.setFont(QFont("Arial", 14))
+        self.btn_estop = estop_button(18)
+        self.btn_estop.setFixedWidth(225)
+        self.btn_estop.toggled.connect(self._set_estop)
+        for w_ in (self.cmb_case, b_pres, b_set, b_home, self.btn_estop):
+            w_.setFixedHeight(46)
+            top.addWidget(w_)
+        v.addLayout(top)
 
         body = QHBoxLayout()
 
@@ -729,7 +1225,8 @@ class MainWindow(QMainWindow):
         b_browse.clicked.connect(self._browse)
         l1.addWidget(b_browse)
         h = QHBoxLayout()
-        h.addWidget(QLabel(T("speed")))
+        l_speed = QLabel(T("speed"))
+        h.addWidget(l_speed)
         self.cmb_speed = QComboBox()
         self.cmb_speed.addItems(["1x", "2x", "5x", "10x"])
         self.cmb_speed.setCurrentIndex(SET["speed"])
@@ -742,7 +1239,7 @@ class MainWindow(QMainWindow):
         l1.addWidget(self.ed_port)
         l1.addWidget(self.cmb_baud)
         self.w_serial = [self.ed_port, self.cmb_baud]
-        self.w_rec = [self.cmb_rec, b_browse, self.cmb_speed]
+        self.w_rec = [self.cmb_rec, b_browse, self.cmb_speed, l_speed]
         left.addWidget(g1)
 
         g2 = QGroupBox(T("run"))
@@ -783,22 +1280,6 @@ class MainWindow(QMainWindow):
         l3.addWidget(b)
         left.addWidget(self.g_manual)
 
-        g4 = QGroupBox(T("safety"))
-        l4 = QVBoxLayout(g4)
-        self.btn_estop = QPushButton(T("estop"))
-        self.btn_estop.setCheckable(True)
-        self.btn_estop.setObjectName("estop")
-        def _estop(on):
-            setattr(self.eng.sim.sup, "estop", on)
-            self.btn_estop.setText(("E-STOP ACTIVE  (press to release)" if SET["lang"] == "en" else "الطوارئ شغالة (اضغط للإلغاء)") if on else T("estop"))
-        self.btn_estop.toggled.connect(_estop)
-        l4.addWidget(self.btn_estop)
-        self.chk_drive = QCheckBox(T("drive"))
-        self.chk_drive.setChecked(True)
-        self.chk_drive.setToolTip("Untick to watch the EEG decisions without moving the device")
-        self.chk_drive.toggled.connect(lambda on: setattr(self.eng, "drive", on))
-        l4.addWidget(self.chk_drive)
-        left.addWidget(g4)
         g6 = QGroupBox(T("cond"))
         l6 = QVBoxLayout(g6)
         self.cmb_fault = QComboBox()
@@ -810,6 +1291,11 @@ class MainWindow(QMainWindow):
         self.chk_obj.setChecked(True)
         self.chk_obj.toggled.connect(self._on_object)
         l6.addWidget(self.chk_obj)
+        self.chk_drive = QCheckBox(T("drive"))
+        self.chk_drive.setChecked(True)
+        self.chk_drive.setToolTip("Untick to watch the EEG decisions without moving the device")
+        self.chk_drive.toggled.connect(lambda on: setattr(self.eng, "drive", on))
+        l6.addWidget(self.chk_drive)
         self.lbl_lim = QLabel()
         l6.addWidget(self.lbl_lim)
         self.sl_lim = QSlider(Qt.Horizontal)
@@ -845,9 +1331,6 @@ class MainWindow(QMainWindow):
             w_.setMinimumHeight(32)
             if isinstance(w_, QPushButton):
                 w_.setStyleSheet((w_.styleSheet() or "") + " padding:4px 8px;")
-        self.btn_estop.setMinimumHeight(46)
-        self.btn_estop.setStyleSheet("QPushButton#estop{background:#fee2e2;color:#991b1b;font-weight:800;font-size:13px;padding:6px 8px;border:2px solid #fca5a5;border-radius:8px;}"
-                                     "QPushButton#estop:checked{background:#dc2626;color:white;border-color:#991b1b;}")
         for gb_ in left_w.findChildren(QGroupBox):
             gb_.setStyleSheet("QGroupBox{margin-top:16px; padding-top:8px; font-weight:700;} QGroupBox::title{subcontrol-origin:margin; left:8px;}")
 
@@ -857,23 +1340,17 @@ class MainWindow(QMainWindow):
         self.badge = Badge()
         mid.addWidget(self.badge)
         row = QHBoxLayout()
-        col = QVBoxLayout()
-        self.cad_lbl = QLabel()
-        self.cad_lbl.setAlignment(Qt.AlignCenter)
-        self.cad_lbl.setMinimumSize(300, 320)
-        self.cad_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.cad_lbl.setToolTip(T("cad_view"))
-        self.cad_frames = self._load_cad_frames()
-        col.addWidget(self.cad_lbl, 2)
-        row.addLayout(col, 2)
+        self.view = HandView()                                   # 3D hand
+        self.view.setMinimumSize(250, 300)
+        self.cad_frames = self._load_cad_frames()                # pictures of the PDF report
+        row.addWidget(self.view, 6)
         self.fig = Figure(figsize=(6, 6), tight_layout=True)
         self.axE, self.axU, self.axQ, self.axF = self.fig.subplots(4, 1)
         self.axE.set_ylabel("EEG [V]")
-        self.axE.set_title("Live signals", fontsize=9)
         self.axU.set_ylabel("EMG command")
         self.axQ.set_ylabel("closure [%]")
         self.axF.set_ylabel("grip force [N]")
-        self.axF.set_xlabel("time [s]")
+        (self.lS,) = self.axE.plot([], [], color="#0d9488", lw=2, drawstyle="steps-post")         # state set by hand (no EEG signal)
         (self.lE,) = self.axE.plot([], [], lw=.7, color="#111827")
         (self.lU,) = self.axU.plot([], [], color="#d97706", lw=1.2)
         self.axU.axhline(EmgController.ON, color="#16a34a", ls=":", lw=.9)
@@ -882,9 +1359,11 @@ class MainWindow(QMainWindow):
         (self.lT,) = self.axQ.plot([], [], "--", lw=.9, color="#94a3b8", label="reference")
         (self.lQ,) = self.axQ.plot([], [], color="#0d9488", label="closure")
         self.hq = self.axQ.axhline(100.0, color="gray", ls=":", lw=.8)
-        self.axQ.legend(fontsize=7, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, borderaxespad=0.1, framealpha=0.6)
+        note = dict(fontsize=7, ha="right", va="bottom", color=th["muted"])
+        self.axQ.text(0.995, 101, "100 % = object touched", transform=self.axQ.get_yaxis_transform(), **note)
         (self.lF,) = self.axF.plot([], [], color="#0d9488")
         self.hf = self.axF.axhline(7.0, color="#dc2626", ls=":", lw=.8)
+        self.tf = self.axF.text(0.995, 7.0, "force limit = 100 % pressure", transform=self.axF.get_yaxis_transform(), **note)
         for a in (self.axE, self.axU, self.axQ, self.axF):
             a.grid(alpha=.3)
         self.fig.patch.set_facecolor(th["plot_bg"])
@@ -897,53 +1376,49 @@ class MainWindow(QMainWindow):
             for sp in a.spines.values():
                 sp.set_color(th["grid"])
         self.lE.set_color(th["eeg"])
-        self.axQ.legend(fontsize=7, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, borderaxespad=0.1, facecolor=th["plot_bg"], labelcolor=th["fg"], framealpha=0.6)
+        self.axQ.legend(fontsize=7, loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, borderaxespad=0.1, facecolor=th["plot_bg"], labelcolor=th["fg"], framealpha=0.6)
         self.canvas = FigureCanvas(self.fig)
-        self.canvas.setMinimumWidth(380)
-        row.addWidget(self.canvas, 3)
+        self.canvas.setMinimumWidth(290)
+        row.addWidget(self.canvas, 6)
         mid.addLayout(row, 1)
         self.console = QPlainTextEdit()
         self.console.setReadOnly(True)
-        self.console.setMaximumHeight(110)
+        self.console.setMinimumHeight(90)
         self.console.setPlaceholderText(T("console"))
-        mid.addWidget(self.console)
         self._prev = (None, None, None)
         self._need_case_widgets = True
 
         # ---- right: values
         right = QVBoxLayout()
-        right_w = QWidget(); right_w.setLayout(right); right_w.setFixedWidth(364)
+        right_w = QWidget(); right_w.setLayout(right); right_w.setFixedWidth(350)
         body.addWidget(right_w, 0)
         gg = QGroupBox()
         gg.setStyleSheet("QGroupBox{margin-top:4px; padding-top:2px;}")
         lg = QVBoxLayout(gg)
-        self.bar_f = QProgressBar()
-        self.bar_f.setRange(0, 1100)
-        self.bar_f.setFormat("0 N")
-        self.bar_q = QProgressBar()
-        self.bar_q.setRange(0, 1000)
-        self.bar_q.setFormat("0 %")
+        self.bar_q, self.bar_p = Gauge(), Gauge()                # closure up to the touch, then pressure
         self.lbl_q = QLabel("-")
         self.lbl_q.setAlignment(Qt.AlignCenter)
-        for w_ in (self.bar_f, self.bar_q, self.lbl_q):
+        for w_ in (self.bar_q, self.bar_p, self.lbl_q):
             lg.addWidget(w_)
         right.addWidget(gg)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels([T("value"), T("now")])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(27)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.table.setFixedWidth(340)
+        self.table.setFixedWidth(330)
         self.table.setColumnWidth(1, 150)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Fixed)
         self.rows = ["source", "control signal", "sampling rate fs [Hz]", "window quality", "probability Relaxed", "probability Focused",
                      "probability Sleepy", "confidence", "supervisor mode", "EMG command [0-1]", "reference closure [%]", "closure [%]",
-                     "grip force [N]", "actuator force [N]", "sim time [s]"] + ([f"feat: {n}" for n in FEATURE_NAMES] if SET["feats"] else [])
+                     "pressure [% of limit]", "grip force [N]", "actuator force [N]", "sim time [s]"] + ([f"feat: {n}" for n in FEATURE_NAMES] if SET["feats"] else [])
         self.table.setRowCount(len(self.rows))
         for i, r in enumerate(self.rows):
             self.table.setItem(i, 0, QTableWidgetItem(T("row:" + r) if ("row:" + r) in TXT[SET["lang"]] else r))
             self.table.setItem(i, 1, QTableWidgetItem("-"))
-        right.addWidget(self.table, 1)
+        right.addWidget(self.table, 0)
+        right.addWidget(self.console, 1)
         self.setStatusBar(QStatusBar())
         self.statusBar().addPermanentWidget(QLabel(T("keys")))
         bw = QWidget()
@@ -975,6 +1450,7 @@ class MainWindow(QMainWindow):
         lim = self.eng.params.N_limit = self._limit_default * percent / 100.0
         self.lbl_lim.setText(f"{T('flimit')}: {lim:.1f} N")
         self.hf.set_ydata([lim, lim])
+        self.tf.set_y(lim)
 
     # ------------------------------------------------------------------ page "Actuators"
     def _style_axes(self, fig, axes) -> None:
@@ -1027,7 +1503,7 @@ class MainWindow(QMainWindow):
     def _update_actuators(self) -> None:
         e = self.eng
         s, v = e.sim.plant, e.sim
-        clo = e.params.closure(s.s)
+        clo = np.clip(e.params.closure(s.s), 0, 100)
         for i in range(len(e.params.actuators)):
             for k, x in enumerate((f"{s.s[i]:.1f}", f"{v.ctrl.ref[i]:.1f}", f"{clo[i]:.0f}", f"{s.tip_force[i]:.2f}", f"{s.rod_force[i]:.1f}", f"{v.V[i]:+.1f}"), 1):
                 self.tab_act.item(i, k).setText(x)
@@ -1177,8 +1653,9 @@ class MainWindow(QMainWindow):
         cond = list(dict.fromkeys(c for _, c in seen if c != "normal"))
         row = (len(self.runs) + 1, time.strftime("%H:%M:%S"), self.eng.params.name, " then ".join(ctl), ", ".join(cond) or "normal", f"{m['duration']:.1f}", m["grasps"],
                f"{np.mean(m['close']):.2f}" if m["close"] else "-", f"{m['peak_F']:.2f}", f"{m['peak_P']:.1f}", f"{max(rel):.2f}" if rel else "-")
-        self.runs.append({"row": row, "t": np.asarray(h["t"])[::5], "q": np.asarray(h["q"])[::5], "F": np.asarray(h["F"])[::5]})
+        self.runs.append({"row": row, "t": np.asarray(h["t"])[::5], "q": np.clip(np.asarray(h["q"])[::5], 0, 100), "F": np.asarray(h["F"])[::5]})
         self._runs_row(self.runs[-1])
+        save_session(self.case, time=time.strftime("%Y-%m-%d %H:%M"), control=" + ".join(ctl) if "EEG+EMG" not in ctl else "EEG+EMG", grasps=m["grasps"], force=round(float(m["peak_F"]), 2))
 
     def _compare_runs(self) -> None:
         sel = sorted({i.row() for i in self.tab_runs.selectedIndexes()})
@@ -1230,16 +1707,66 @@ class MainWindow(QMainWindow):
         return SOURCES[max(0, self.cmb_ctl.currentIndex())]
 
     def _on_control(self) -> None:
-        self.eng.set_control(self._control())
-        use_emg = self._control() != "EEG"
-        for w in (self.sl_emg, self.lbl_emg, self.chk_emg):
-            w.setEnabled(use_emg)
-        if not use_emg:
+        ctl = self._control()
+        self.eng.set_control(ctl)
+        if ctl == "EMG" and self.cmb_src.currentIndex() == 0:    # no recording is needed for the muscle
+            self._src_eeg = 0
+            self.cmb_src.setCurrentIndex(1)
+        elif ctl == "EEG" and self._src_eeg == 0 and self.cmb_src.currentIndex() == 1 and not self.running:
+            self.cmb_src.setCurrentIndex(0)
+        if ctl == "EEG":
             self.sl_emg.setValue(0)
             self.chk_emg.setChecked(False)
         elif self.cmb_src.currentIndex() == 1:
             self.running = True
-        self.lU.set_visible(use_emg)
+        self._adapt()
+
+    EEG_ROWS = ("sampling rate fs [Hz]", "window quality", "probability Relaxed", "probability Focused", "probability Sleepy", "confidence")
+
+    def _adapt(self) -> None:
+        """Show only what belongs to the chosen control signal and data source; the rest of the page becomes larger."""
+        ctl, src = self._control(), self.cmb_src.currentIndex()
+        eeg, emg = ctl != "EMG", ctl != "EEG"
+        for w in (self.sl_emg, self.lbl_emg, self.chk_emg):
+            w.setVisible(emg)
+        for w in self.w_rec:
+            w.setVisible(src == 0)
+        for w in self.w_serial:
+            w.setVisible(src == 2)
+        self.g_manual.setVisible(src == 1 and eeg)
+        self.cmb_src.setItemText(1, T("src1") if eeg else T("src1_emg"))
+        self.cmb_src.model().item(0).setEnabled(eeg)
+        hidden = set() if emg else {"EMG command [0-1]"}
+        if not eeg or src == 1:                                  # no EEG window: no features, probabilities or quality
+            hidden.update(self.EEG_ROWS, (r for r in self.rows if r.startswith("feat: ")))
+        for i, r in enumerate(self.rows):
+            self.table.setRowHidden(i, r in hidden)
+        n = len(self.rows) - len(hidden)
+        self.table.setMaximumHeight(self.table.horizontalHeader().sizeHint().height() + 6 + n * self.table.rowHeight(0))
+        self.table.setMinimumHeight(min(self.table.maximumHeight(), 340))
+        # plots
+        manual = eeg and src == 1
+        self.lE.set_visible(not manual)
+        self.lS.set_visible(manual)
+        self.lU.set_visible(emg)
+        if manual:
+            self.axE.set_ylabel("mental state")
+            self.axE.set_yticks([0, 1, 2])
+            self.axE.set_yticklabels([STATE_NAMES[k] for k in range(3)])
+            self.axE.set_ylim(-0.4, 2.4)
+        else:
+            self.axE.set_ylabel("EEG [V]")
+            self.axE.yaxis.set_major_locator(AutoLocator())
+            self.axE.yaxis.set_major_formatter(ScalarFormatter())
+        show = [a for a, on in ((self.axE, eeg), (self.axU, emg), (self.axQ, True), (self.axF, True)) if on]
+        gs = GridSpec(len(show), 1, figure=self.fig)
+        for a in (self.axE, self.axU, self.axQ, self.axF):
+            a.set_visible(a in show)
+            a.set_subplotspec(gs[show.index(a) if a in show else 0])
+            a.set_xlabel("time [s]" if a is show[-1] else "")
+        self.canvas.draw_idle()
+        if self.present is not None:
+            self.present.setup()
 
     def _on_effort(self, v: int) -> None:
         self.eng.sim.effort = v / 100.0
@@ -1350,7 +1877,12 @@ class MainWindow(QMainWindow):
         elif kind == "lost":
             self._manual(None, True)
         elif kind == "estop":
-            self.btn_estop.setChecked(arg)
+            if arg:
+                self._demo_stop = not self.btn_estop.isChecked()
+                self.btn_estop.setChecked(True)
+            elif self._demo_stop:                                # the demo releases only its own E-STOP
+                self._demo_stop = False
+                self.btn_estop.setChecked(False)
         elif kind == "effort":
             self.sl_emg.setValue(arg)
         elif kind == "emg_off":
@@ -1384,7 +1916,8 @@ class MainWindow(QMainWindow):
         h = self.full
         q, F, R, t = (list(h[k]) for k in ("q", "F", "R", "t"))
         return [("Device", CASE_NAMES[self.case]["en"]), ("Control signal", self._control()), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Samples", len(t)),
-                ("Duration [s]", round(t[-1] - t[0], 2) if t else 0), ("Peak closure [%]", round(max(q), 1) if q else 0),
+                ("Duration [s]", round(t[-1] - t[0], 2) if t else 0), ("Peak closure [%], 100 = object touched", round(min(100.0, max(q)), 1) if q else 0),
+                ("Peak pressure [% of the force limit]", round(100.0 * max(float(n.max()) for n in h["N"]) / self.eng.params.N_limit, 1) if q else 0),
                 ("Peak grip force [N]", round(max(F), 3) if F else 0), ("Peak actuator force [N]", round(max(R), 2) if R else 0),
                 ("Supervisor mode (last)", self.eng.mode)]
 
@@ -1487,12 +2020,9 @@ class MainWindow(QMainWindow):
             self.cmb_rec.setCurrentIndex(0)
 
     def _on_source(self) -> None:
-        i = self.cmb_src.currentIndex()
-        for w in self.w_rec:
-            w.setEnabled(i == 0)
-        for w in self.w_serial:
-            w.setEnabled(i == 2)
-        self.g_manual.setEnabled(i == 1)
+        if self._control() == "EEG":
+            self._src_eeg = self.cmb_src.currentIndex()
+        self._adapt()
         self._reset()
 
     def _reset(self) -> None:
@@ -1502,6 +2032,7 @@ class MainWindow(QMainWindow):
             self.src_serial.stop_ev.set()
             self.src_serial = None
         self.eng.reset(37.0)
+        self.eng.drive = self.chk_drive.isChecked()
         self.eeg.clear()
         self.eeg_full.clear()
         self._prev = (None, None, None)
@@ -1510,10 +2041,12 @@ class MainWindow(QMainWindow):
         self.rec, self.rec_i = None, 0
         self.man = None
         self.demo = None
+        if self._demo_stop:                                      # demo interrupted during its own E-STOP
+            self._demo_stop = False
+            self.btn_estop.setChecked(False)
         self.sl_emg.setValue(0)
         self.chk_emg.setChecked(False)
-        self.btn_estop.setChecked(False)
-        self.statusBar().showMessage(T("ready"))
+        self.statusBar().showMessage(T("ready"))                 # an active E-STOP stays active until the user releases it
 
     def _start(self) -> None:
         i = self.cmb_src.currentIndex()
@@ -1566,7 +2099,8 @@ class MainWindow(QMainWindow):
     def _log(self, e: Engine) -> None:
         self._seen[(e.control, self._condition())] = True
         h = self.hist
-        for k, v in (("t", e.t), ("q", e.closure), ("ref", e.reference), ("F", e.grip), ("R", e.rod_force), ("U", e.emg_u)):
+        for k, v in (("t", e.t), ("q", e.closure), ("ref", e.reference), ("F", e.grip), ("R", e.rod_force), ("U", e.emg_u),
+                     ("st", float("nan") if e.last is None or e.last.state is None else float(e.last.state))):
             h[k].append(v)
             self.full[k].append(v)
         pl = e.sim.plant
@@ -1593,7 +2127,7 @@ class MainWindow(QMainWindow):
                     e.feed(chunk)
                     self.eeg.extend(chunk)
                     self.eeg_full.extend(chunk)
-                if self.rec_i >= self.rec.n:
+                if self.rec_i >= self.rec.n and not e.sim.sup.estop:
                     self.running = False
                     self.statusBar().showMessage(T("rec_done"))
             elif src == 1 and getattr(self, "man", None) and e.t - self._man_t >= 1.0:
@@ -1617,7 +2151,14 @@ class MainWindow(QMainWindow):
             e.advance(TICK_MS / 1000.0 * speed, self._log)
         self._update_values()
         self.tick_n += 1
+        pres = self.stack.currentWidget() is self.present
+        if self.tick_n % 2 == 0 and (pres or self.stack.currentWidget() is self.gui_page and self.tabs.currentIndex() == 0):
+            x, f = e.fingers()
+            (self.present.view if pres else self.view).set_pose(x, f, e.params.N_limit, e.sim.plant.object_present)
         if self.tick_n % PLOT_EVERY == 0:
+            if pres:
+                self.present.update_plots()
+                return
             self._update_board()
             if self.tabs.currentIndex() == 1:
                 self._update_actuators()
@@ -1640,8 +2181,9 @@ class MainWindow(QMainWindow):
             "probability Focused": f"{pr.get(1, float('nan')):.2f}" if pr else "-",
             "probability Sleepy": f"{pr.get(2, float('nan')):.2f}" if pr else "-",
             "confidence": f"{d.confidence:.2f}" if d is not None else "-", "supervisor mode": e.mode,
-            "control signal": T("ctl_" + e.control), "EMG command [0-1]": f"{e.emg_u:.2f}" if e.control != "EEG" else "-",
-            "reference closure [%]": f"{e.reference:.0f}", "closure [%]": f"{e.closure:.0f}", "grip force [N]": f"{e.grip:.2f}",
+            "control signal": e.control, "EMG command [0-1]": f"{e.emg_u:.2f}" if e.control != "EEG" else "-",
+            "reference closure [%]": f"{min(100.0, max(0.0, e.reference)):.0f}", "closure [%]": f"{e.closing:.0f}",
+            "pressure [% of limit]": f"{e.pressure:.0f}", "grip force [N]": f"{e.grip:.2f}",
             "actuator force [N]": f"{e.rod_force:.1f}", "sim time [s]": f"{e.t:.1f}",
         }
         f = e.last_feats or {}
@@ -1649,31 +2191,29 @@ class MainWindow(QMainWindow):
             vals[f"feat: {n}"] = f"{f[n]:.3f}" if n in f else "-"
         for i, r in enumerate(self.rows):
             self.table.item(i, 1).setText(vals[r])
-        cp = e.cp
-        self.bar_f.setFormat(f"{T('gauge_force')} {e.grip:.1f} N")
-        self.bar_q.setFormat(f"{T('gauge_q')} {min(100.0, max(0.0, e.closure)):.0f} %")
-        self.bar_f.setValue(int(max(0.0, min(cp["fax"], e.grip)) * 100))
-        self.bar_q.setValue(int(max(0.0, min(100.0, e.closure)) * 10))
         qual = d.quality if d is not None else "-"
-        qcol = {"ok": "#16a34a", "-": "#6b7280"}.get(qual, "#dc2626")
-        self.lbl_q.setText(f"{T('quality')}: {qual}")
-        self.lbl_q.setStyleSheet(f"background:{qcol}; color:white; font-weight:700; padding:4px; border-radius:4px;")
+        for bq, bp in ((self.bar_q, self.bar_p), (self.present.bar_q, self.present.bar_p)):
+            bq.set(e.closing / 100.0, f"{T('gauge_q')}  \u200e{e.closing:.0f}\u00a0%", (T("touched") if e.sim.plant.object_present else T("closed_empty")) if e.closing >= 99.5 else "", e.cp["color"])
+            bp.set(e.pressure / 100.0, f"{T('gauge_p')}  \u200e{e.pressure:.0f}\u00a0%", f"\u200e{e.grip:.1f}\u00a0N\u200e", force_color(e.pressure / 100.0))
+        self.present.set_state(self.badge)
+        emg_txt = T("emg_bad") if e.sim.emg_lost else T("emg_ok")
+        eeg_txt = f"{T('quality')}: {qual}"
+        bad = (e.control != "EEG" and e.sim.emg_lost) or (e.control != "EMG" and qual not in ("ok", "-"))
+        self.lbl_q.setText({"EEG": eeg_txt, "EMG": emg_txt}.get(e.control, f"EEG: {qual}   |   {emg_txt}"))
+        self.lbl_q.setStyleSheet(f"background:{'#dc2626' if bad else '#6b7280' if e.control == 'EEG' and qual == '-' else '#16a34a'}; color:white; font-weight:700; padding:4px; border-radius:4px;")
         cur = (name, e.mode, qual)
         if cur != self._prev:
-            if cur[0] != self._prev[0]:
+            if cur[0] != self._prev[0] and e.control != "EMG":
                 self._console_add(f"EEG state: {cur[0]}")
             if cur[1] != self._prev[1]:
                 self._console_add(f"supervisor mode: {cur[1]}")
             if cur[2] != self._prev[2] and qual not in ("-",):
                 self._console_add(f"window quality: {qual}")
             self._prev = cur
-        if self.cad_frames:
-            pm = self.cad_frames[self._frame_index(e.closure)]
-            self.cad_lbl.setPixmap(pm.scaled(self.cad_lbl.width(), self.cad_lbl.height(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def _update_plots(self) -> None:
         e, h = self.eng, self.hist
-        if self.eeg:
+        if self.eeg and self.lE.get_visible():
             y = np.fromiter(self.eeg, float)
             x = np.arange(y.size) / e.fs
             self.lE.set_data(x, y)
@@ -1686,16 +2226,18 @@ class MainWindow(QMainWindow):
         if h["t"]:
             t = np.fromiter(h["t"], float)
             self.lU.set_data(t, np.fromiter(h["U"], float))
-            self.lT.set_data(t, np.fromiter(h["ref"], float))
-            self.lQ.set_data(t, np.fromiter(h["q"], float))
+            self.lS.set_data(t, np.fromiter(h["st"], float))
+            self.lT.set_data(t, np.clip(np.fromiter(h["ref"], float), 0, 100))
+            self.lQ.set_data(t, np.clip(np.fromiter(h["q"], float), 0, 100))
             self.lF.set_data(t, np.fromiter(h["F"], float))
-            for a in (self.axU, self.axQ, self.axF):
+            for a in (self.axU, self.axQ, self.axF) + ((self.axE,) if self.lS.get_visible() else ()):
                 a.set_xlim(max(0.0, t[-1] - SET["hist"]), max(SET["hist"], t[-1]))
             self.axQ.set_ylim(-0.05 * CLOSURE_MAX, CLOSURE_MAX)
             self.axF.set_ylim(-0.03 * e.cp["fax"], e.cp["fax"])
         self.canvas.draw_idle()
 
     def closeEvent(self, ev) -> None:  # noqa: N802
+        self._store_run()
         if self.src_serial:
             self.src_serial.stop_ev.set()
         ev.accept()

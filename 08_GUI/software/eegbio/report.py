@@ -93,9 +93,9 @@ def _signal_figure(d, color) -> io.BytesIO:
         a.axhline(d["emg_on"], color="#15803d", ls=":", lw=.8); a.axhline(d["emg_off"], color="#b91c1c", ls=":", lw=.8)
         a.set_ylabel("EMG [0-1]", fontsize=7.5)
     a = next(it)
-    a.plot(t, d["ref"], "--", color="#475569", lw=.8, label="reference"); a.plot(t, d["q"], color=color, lw=1.1, label="measured")
+    a.plot(t, np.clip(d["ref"], 0, 100), "--", color="#475569", lw=.8, label="reference"); a.plot(t, np.clip(d["q"], 0, 100), color=color, lw=1.1, label="measured")   # 100 % = object touched
     a.axhline(100, color="#94a3b8", ls=":", lw=.8)
-    a.set_ylabel("closure [%]", fontsize=7.5); a.legend(fontsize=6.5, ncol=2, loc="upper right", framealpha=.8)
+    a.set_ylabel("closure [%]", fontsize=7.5); a.set_ylim(-5, 125); a.legend(fontsize=6.5, ncol=2, loc="upper right", framealpha=.8)
     a = next(it)
     cols = ("#0f766e", "#7c3aed", "#d97706", "#2563eb", "#be123c")
     for i, name in enumerate(d["actuators"]):
@@ -277,9 +277,9 @@ def build_report(path, d: Dict[str, object], opt: Optional[Dict[str, bool]] = No
         iw, ih = ImageReader(v[0]).getSize(); v[0].seek(0)
         hh = min(58 * mm, .46 * BW * ih / iw); ww = hh * iw / ih
         tb = Table([[Image(v[0], width=ww, height=hh), Image(v[1], width=ww, height=hh)], [Paragraph("(a) open", ParagraphStyle("x", parent=cell, alignment=TA_CENTER)),
-                    Paragraph(f"(b) largest closure of this run, {min(m['peak_q'], 999):.0f} %", ParagraphStyle("x", parent=cell, alignment=TA_CENTER))]], colWidths=[BW / 2] * 2)
+                    Paragraph(f"(b) largest closure of this run, {min(m['peak_q'], 100):.0f} %", ParagraphStyle("x", parent=cell, alignment=TA_CENTER))]], colWidths=[BW / 2] * 2)
         tb.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
-        el += [KeepTogether([head("Device"), tb, caption("f", "Device from the CAD model. A closure of 100 % is the first contact with the object.")])]
+        el += [KeepTogether([head("Device"), tb, caption("f", f"Device from the CAD model. A closure of 100 % is the first contact with the object. After the contact the fingers press; the largest fingertip force was {100 * m['peak_F'] / m['limit']:.0f} % of the force limit.")])]
     # ---- 6 events, notes, sign-off
     if opt["events"] and d["events"]:
         ev = d["events"][-60:]

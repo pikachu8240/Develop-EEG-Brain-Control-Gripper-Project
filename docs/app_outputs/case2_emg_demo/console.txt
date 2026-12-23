@@ -1,4 +1,3 @@
-[    0.0 s] EEG state: -
 [    0.0 s] supervisor mode: OPEN
 [    1.4 s] supervisor mode: GRASP
 [    2.3 s] supervisor mode: GRASP-FORCE-LIMIT

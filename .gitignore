@@ -9,3 +9,4 @@ Thumbs.db
 ~$*
 08_GUI/exports/
 .pytest_cache/
+08_GUI/last_session.json

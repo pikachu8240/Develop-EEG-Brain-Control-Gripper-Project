@@ -12,6 +12,7 @@ import PyInstaller.__main__ as pyi
 
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parent; SEP = os.pathsep
 data = [(HERE / "software", "software"), (HERE / "cad_frames", "cad_frames"), (HERE / "cad_frames_case2", "cad_frames_case2"),
+        (HERE / "models3d", "models3d"),
         (HERE / "app_icon.png", "."), (ROOT / "09_Data", "09_Data"), (ROOT / "11_Results", "11_Results")]
 ONEFILE = "--folder" not in sys.argv
 args = ["--noconfirm", "--clean", "--windowed", "--onefile" if ONEFILE else "--onedir", "--name", "Application",
