@@ -25,9 +25,14 @@ What it does
   - Three control modes: EEG, EMG (simulated, muscle slider) or EEG + EMG.
   - Demo mode runs a complete grasp scenario without any hardware.
   - Replay mode runs the real recorded EEG files that are packed inside.
-  - Export buttons write CSV, Excel and a one-page PDF report to
-    Documents\EEG_Hand_System\exports.
-  - E-STOP button, "signal lost" and "electrode off" switches, PID sliders, language (English / Arabic), theme and font size.
+  - Export writes a PDF run report (results, PASS/FAIL checks, signals, sign-off),
+    Excel, CSV and PNG to  Documents\EEG_Hand_System\exports.
+  - Page Actuators shows every motor, page Runs compares finished runs.
+  - Page ESP32 shows the status of the board and calibrates it (serial port).
+  - E-STOP (Esc), signal lost, electrode off, broken force wire, stuck position
+    sensor and weak battery; PID and force-limit sliders; English / Arabic,
+    light / dark theme and font size.
+  - Keys: F5 start or pause, F7 demo, Esc E-STOP, Ctrl+P report.
 
 The program is a simulation tool. It is not a medical device.
 
@@ -39,5 +44,5 @@ Run from source instead (needs Python 3.10 or newer)
 
 Build the .exe yourself
 -----------------------
-  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v4.0.0 and
+  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v5.0.0 and
   GitHub builds it automatically, see .github\workflows\build-windows-exe.yml).

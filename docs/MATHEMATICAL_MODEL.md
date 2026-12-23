@@ -1,6 +1,6 @@
 # Mathematical model
 
-This page collects the equations behind the project. They are implemented twice: in Python ([`08_GUI/software/eegbio`](../08_GUI/software/eegbio)) and in MATLAB ([`04_MATLAB`](../04_MATLAB)). Both give the same results within 0.1 s and 0.1 N. The equations of the [technical report](../12_Report/Technical_Report.pdf) are the same. Back to the [README](../README.md).
+This page collects the equations behind the project. They are implemented in Python ([`08_GUI/software/eegbio`](../08_GUI/software/eegbio)), in MATLAB ([`04_MATLAB`](../04_MATLAB)) and in the ESP32 programs ([`Codes`](../Codes)). Python and MATLAB give the same results within 0.1 s and 0.1 N. The equations of the [technical report](../12_Report/Technical_Report.pdf) are the same and are explained there with worked examples. Back to the [README](../README.md).
 
 ## 1. EEG: from the signal to a state
 
@@ -8,7 +8,7 @@ The EEG is cut into windows of 3 s that advance by 1 s. A quality gate rejects f
 
 $$E = \frac{P_\beta}{P_\alpha + P_\theta} \qquad (1)$$
 
-the Hjorth parameters [[31]](REFERENCES.md#ref-31), the zero-crossing rate and the kurtosis. A Random Forest [[32]](REFERENCES.md#ref-32) (Python) or a nearest-centroid classifier (MATLAB) assigns *Focused*, *Relaxed* or *Sleepy*. A state is accepted after three equal windows with a confidence of at least 0.5.
+the Hjorth parameters [[31]](REFERENCES.md#ref-31), the zero-crossing rate and the kurtosis. A Random Forest [[32]](REFERENCES.md#ref-32) (Python) or a nearest-centroid classifier (MATLAB, ESP32) assigns *Focused*, *Relaxed* or *Sleepy*. A state is accepted after three equal windows with a confidence of at least 0.5.
 
 ## 2. EMG: from the envelope to a command (simulated)
 
@@ -41,7 +41,22 @@ Every actuator has its own PID controller [[34]](REFERENCES.md#ref-34) with the 
 
 $$V = K_p\, e + K_i \int e\,dt - K_d\,\frac{dy}{dt}, \qquad |V| \le 12\ \text{V} \qquad (5)$$
 
-At 95 % of the force limit the target of this finger is frozen, and above 105 % it moves back by 0.2 mm.
+Every $T$ = 5 ms the reference $r$ moves towards the goal $g$ by at most the allowed speed, $v_{ref}$ before and $v_{touch}$ after the contact:
+
+$$r_k = r_{k-1} + \mathrm{clip}\left(g_k - r_{k-1},\ -v_{ref}T,\ v_{max}T\right)$$
+
+| Situation | Goal $g$ |
+|---|---|
+| Command *open* | $s_{open}$ |
+| Command *close*, $N \le 0.95\,N_{lim}$ | $s_{closed}$ |
+| $0.95\,N_{lim} < N \le 1.05\,N_{lim}$ | the present position $s$ |
+| $N > 1.05\,N_{lim}$ | $s - 0.2$ mm |
+
+At the first contact, the reference is set back to the measured position. This removes the lag of the actuator, which would otherwise press the finger into the object.
+
+**ESP32 circuit.** Motor current limit, battery divider, position and force sensor:
+
+$$I_{max} = \frac{64\ \text{kV}}{R_{LIM}}, \qquad V_{ADC} = \frac{10}{57}\,V_B, \qquad V_{pos} = 3.3\ \text{V}\cdot\frac{1.2 + 10x}{15.1}, \qquad N = c\left(\frac{1}{3.3\ \text{k}\Omega}\cdot\frac{V}{3.3\ \text{V} - V} - \frac{1}{33\ \text{k}\Omega}\right)$$
 
 ## 5. Linear actuator
 
@@ -55,7 +70,7 @@ $$\tau\,\frac{dv}{dt} = v_0\,\frac{V}{V_{max}} - \frac{v_0}{F_0}\,F - v, \qquad 
 | No-load speed $v_0$ at 12 V | 10.7 mm/s (M6 × 1 screw) [[15]](REFERENCES.md#ref-15) | 15 mm/s (assumed type) [[36]](REFERENCES.md#ref-36) |
 | Stall force $F_0$ at 12 V | 81.9 N (measured by the HERO authors) | 64 N; 45 N maximum lifting force |
 | Time constant $\tau$ (assumed) | 0.05 s | 0.04 s |
-| Reference speed before / after contact | 9.0 / 4.0 mm/s | 12.0 / 1.5 mm/s |
+| Reference speed before / after contact | 9.0 / 4.0 mm/s at the cable | 20 / 2.6 mm/s at the fingertip, converted to the rod |
 | Stroke | 50, 60, 40 mm | 20 mm |
 | Fingertip force limit $N_{max}$ | 3 N | 7 N |
 
@@ -91,7 +106,7 @@ The thumb limits the grip; the limit of 7 N per fingertip was chosen for this re
 
 ## 8. More EEG electrodes: common spatial patterns
 
-One channel cannot separate movement intentions. For two classes with the average covariance matrices $C_1$ and $C_2$, the spatial filters $w$ [[41]](REFERENCES.md#ref-41) [[42]](REFERENCES.md#ref-42) solve
+One channel cannot separate movement intentions. For two classes with the average covariance matrices $C_1$ and $C_2$, the spatial filters $w$ [[44]](REFERENCES.md#ref-44) [[45]](REFERENCES.md#ref-45) solve
 
 $$C_1\, w = \lambda\,(C_1 + C_2)\, w \qquad (11)$$
 
@@ -99,7 +114,7 @@ With **synthetic** motor-imagery signals this gave 80, 98 and 100 % correct deci
 
 ## 9. Musculoskeletal models (OpenSim)
 
-OpenSim [[37]](REFERENCES.md#ref-37) [[38]](REFERENCES.md#ref-38) computes the muscle forces with the Millard muscle model [[39]](REFERENCES.md#ref-39). For a muscle with the activation $a$, the maximum isometric force $F_{iso}$, the active and passive force-length curves $f_L$ and $f_P$, the force-velocity curve $f_V$ and the pennation angle $\alpha$:
+OpenSim [[40]](REFERENCES.md#ref-40) [[41]](REFERENCES.md#ref-41) computes the muscle forces with the Millard muscle model [[42]](REFERENCES.md#ref-42). For a muscle with the activation $a$, the maximum isometric force $F_{iso}$, the active and passive force-length curves $f_L$ and $f_P$, the force-velocity curve $f_V$ and the pennation angle $\alpha$:
 
 $$F_m = F_{iso}\left(a\, f_L(\tilde l)\, f_V(\tilde v) + f_P(\tilde l)\right)\cos\alpha \qquad (12)$$
 
@@ -107,4 +122,4 @@ Static optimisation finds the activations that hold a posture with the joint tor
 
 $$\min \sum_m a_m^2 \quad \text{subject to} \quad \sum_m r_{jm}\,F_m(a_m) = \tau_j \qquad (13)$$
 
-Muscle strengths are rounded from [[40]](REFERENCES.md#ref-40). The models are simplified and were not validated against a person.
+Muscle strengths are rounded from [[43]](REFERENCES.md#ref-43). The models are simplified and were not validated against a person.

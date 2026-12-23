@@ -218,7 +218,8 @@ for k = 1:n
   elseif j > 0 && t - C.t(j) > p.watchdog, g = 0; mode = 4; end
   % the level (0..1) sets the grip-force limit of every finger
   goal = p.s0 + g*(p.s1 - p.s0); lim = p.N_limit*max(lev, 0.2); vmax = p.v_ref.*ones(1,m); vt = p.v_touch.*ones(1,m); on = N > 0.1; vmax(on) = vt(on);              % slow down after the first contact (force estimated from the motor current)
-  at = g & N > 0.95*lim; if any(at | (g & N > 0.80*lim)) && mode == 1, mode = 2; end
+  at = g & N > 0.95*lim; th = 0.80; if k > 1 && R.mode(k-1) == 2, th = 0.60; end                      % hysteresis, so that the shown mode does not flicker
+  if mode == 1 && any(N > th*lim), mode = 2; end
   goal(at) = min(goal(at), s(at)); hi = g & N > 1.05*lim; goal(hi) = s(hi) - 0.2;                      % each finger stops at its own force limit
   first = on & ~was; was = on; ref(first) = min(ref(first), s(first));                                      % contact brake: drop the tracking lag at the first contact
   ref = ref + min(max(goal - ref, -p.v_ref*dt), vmax*dt); ref(hi) = min(ref(hi), s(hi));
