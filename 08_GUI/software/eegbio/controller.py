@@ -121,7 +121,14 @@ class Supervisor:
 
 
 class HandController:
-    """Reference generator with a force limit per finger, followed by the PID of every actuator."""
+    """Reference generator with a force limit per finger, followed by the PID of every actuator.
+
+    Sensor check: a broken force sensor wire (reading NaN) for 0.1 s, or an actuator that gets more than half of the voltage for
+    0.4 s without moving and without any fingertip force, is a fault. The hand then opens slowly without feedback, stops, and stays
+    open until the E-stop is pressed.
+    """
+
+    WIRE_S, STUCK_S = 0.1, 0.4
 
     def __init__(self, p: HandParams, dt: float):
         self.p, self.dt = p, dt
@@ -131,11 +138,39 @@ class HandController:
     def reset(self) -> None:
         self.ref = self.p.s_open.astype(float).copy()
         self.goal = self.ref.copy()
+        self.touch = np.zeros(self.ref.shape, bool)
         self.limiting = False
+        self.started = False
+        self.fault = ""
+        self.fault_t = 0.0
+        self.t_wire = 0.0
+        self.t_stuck = np.zeros(self.ref.shape)
+        self.V = np.zeros(self.ref.shape)
         self.pid.reset()
+
+    def _check_sensors(self, measured: np.ndarray, tip_force: np.ndarray) -> None:
+        dt = self.dt
+        self.t_wire = self.t_wire + dt if np.isnan(tip_force).any() else 0.0
+        stuck = (np.abs(self.V) > 0.5 * self.p.V_max) & (np.abs(measured - self.anchor) < 0.1) & ~(tip_force > 0.1)
+        self.anchor = np.where(stuck, self.anchor, measured)
+        self.t_stuck = np.where(stuck, self.t_stuck + dt, 0.0)
+        if not self.fault and self.t_wire >= self.WIRE_S:
+            self.fault, self.fault_t = "force sensor", 0.0
+        if not self.fault and self.t_stuck.max() >= self.STUCK_S:
+            self.fault, self.fault_t = "actuator or position sensor", 0.0
 
     def update(self, cmd: Command, measured: np.ndarray, tip_force: np.ndarray) -> np.ndarray:
         p, dt = self.p, self.dt
+        if not self.started or (self.fault and cmd.mode == "E-STOP"):       # start (or start again) from the real position
+            self.reset()
+            self.started, self.ref, self.anchor = True, measured.astype(float).copy(), measured.copy()
+        self._check_sensors(measured, tip_force)
+        if self.fault:
+            self.limiting = False
+            self.fault_t += dt
+            self.V = np.where(self.fault_t < 2.4 * p.stroke / p.v0, -0.5 * p.V_max, 0.0)
+            return self.V
+        tip_force = np.nan_to_num(tip_force)
         if cmd.grasp:
             limit = p.N_limit * max(cmd.level, 0.2)
             goal = p.s_closed.copy()
@@ -147,8 +182,13 @@ class HandController:
             self.limiting = ratio > (0.60 if self.limiting else 0.80)       # hysteresis, so that the shown mode does not flicker
         else:
             goal, high, self.limiting = p.s_open.copy(), np.zeros(tip_force.shape, bool), False
-        vmax = np.where(tip_force > 0.1, p.v_touch, p.v_ref)                # slow down after the first contact
+        touch = tip_force > 0.1
+        first = touch & ~self.touch                                         # contact brake: drop the tracking lag at the first contact
+        self.ref[first] = np.minimum(self.ref[first], measured[first])
+        self.touch = touch
+        vmax = np.where(touch, p.v_touch, p.v_ref)                          # slow down after the first contact
         self.ref = self.ref + np.clip(goal - self.ref, -p.v_ref * dt, vmax * dt)
         self.ref[high] = np.minimum(self.ref[high], measured[high])
         self.goal = goal
-        return self.pid.update(self.ref, measured)
+        self.V = self.pid.update(self.ref, measured)
+        return self.V

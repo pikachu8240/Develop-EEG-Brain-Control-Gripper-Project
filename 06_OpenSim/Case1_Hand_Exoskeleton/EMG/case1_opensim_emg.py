@@ -53,7 +53,7 @@ def report(lines):
 FINGERS = ("idx", "mid", "rng", "lit")
 SHARE = np.array([90, 100, 70]) / 260            # MCP : PIP : DIP share of the total finger flexion
 TRAVEL = {"index + little": 50.0, "middle + ring": 60.0, "thumb": 40.0}      # HERO actuator strokes [mm]
-F_MAX, BOWDEN = 81.9, float(np.exp(-0.150 * np.pi))      # HERO: pull force at 12 V [N], cable efficiency
+F_MAX, BOWDEN = 81.9, float(np.exp(-0.150 * np.pi))      # HERO: actuator force at 12 V [N], cable efficiency
 LEVER = 0.011                                    # cable lever at the finger [m] (50 mm of travel for 260 deg)
 L_TIP = 0.060                                    # MCP to contact point [m]
 

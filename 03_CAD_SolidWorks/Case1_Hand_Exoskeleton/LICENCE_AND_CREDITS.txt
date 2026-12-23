@@ -1,7 +1,7 @@
 CASE 1: HERO HAND EXOSKELETON - LICENCE AND CREDITS
 
 Design:   HERO, Hand Exoskeleton for Rehabilitation Objectives
-Author:   R. S. Araujo and co-authors
+Author:   Thingiverse user "12ommel" (R. S. Araujo and co-authors)
 CAD:      https://www.thingiverse.com/thing:4819739
 Paper:    R. S. Araujo et al., "Development of a low-cost EEG-controlled hand
           exoskeleton 3D printed on textiles", Front. Neurosci. 15:661569, 2021
@@ -15,7 +15,51 @@ What this means
   - Changed versions must carry the same licence.
   - The MIT licence of this project does not apply to this folder.
 
-Pictures in the folder Images
-  02_top_view, 03_actuator, 04_authors_photos : pictures by the authors of HERO
-  01_worn_open, 05_worn_grasp, 06_worn_top, 07_palm_side_EMG : schematic drawings
-  made in this project from the published pictures, with the added EMG sensor
+Folders
+  Assemblies           glove, actuator and concertina assemblies (STEP, STL)
+  Parts_STEP           every part, with an English file name
+  Parts_STL            the same parts, ready to print
+  SolidWorks_Original  the SolidWorks files with their original names; keep the
+                       names, because the assemblies look for them
+  Original_Pictures    pictures by the authors
+  EMG_Sensor_Pod       tray and lid for the EMG sensor, designed in this project
+  Drawings             dimensions and bill of materials made from the CAD files
+  Images               renders of the CAD files on a hand model
+                       (04_authors_photos shows pictures by the authors)
+
+What was changed
+  The geometry of HERO is not changed. The files were sorted and given English
+  names. The glove STL files were exported from the STEP files. The EMG pod is new.
+
+Original name                        English name
+  acoplamento_cabo_distal_02         Fingertip_Coupling
+  acoplamento_cabo_distal_polegar_02 Fingertip_Coupling_Thumb
+  amarra_falanges                    Band_Slot_Finger
+  amarra_falanges_polegar            Band_Slot_Thumb
+  amarra_palma_01                    Band_Slot_Palm_1
+  amarra_palma_02                    Band_Slot_Palm_2
+  amarra_palma_03                    Band_Slot_Palm_3
+  atuador_central                    Nut_Carriage
+  atuador_central_polegar            Nut_Carriage_Thumb
+  base_inf                           Base_Lower
+  base_polegar                       Base_Lower_Thumb
+  base_sup                           Base_Bearing_Cap
+  Contornos                          Glove_Outline_Bars
+  esqueleto_luva                     Glove_Skeleton_Sketch
+  fixador_bowden_anelar              Bowden_Holder_Ring
+  fixador_bowden_indicador           Bowden_Holder_Index
+  fixador_bowden_medio               Bowden_Holder_Middle
+  fixador_bowden_mindinho            Bowden_Holder_Little
+  fixador_bowden_polegar             Bowden_Holder_Thumb
+  Microswitch Omron SS-5GL-F         End_Switch_Omron_SS-5GL-F
+  Montagem_atuador                   Actuator_Assembly
+  montagem_HERO                      Glove_Assembly
+  Montagem_sanfona_02                Concertina_Assembly
+  Montagem_sanfona_polegar_02        Concertina_Assembly_Thumb
+  olhal_02                           Cable_Eyelet
+  sanfona_02                         Concertina_Plate
+  sanfona_polegar_02                 Concertina_Plate_Thumb
+  sanfoninha_02                      Concertina_Plate_Small
+  sanfoninha_polegar_02              Concertina_Plate_Small_Thumb
+  suporte_MS_02                      End_Switch_Holder
+  vertebra                           Cable_Guide_Vertebra

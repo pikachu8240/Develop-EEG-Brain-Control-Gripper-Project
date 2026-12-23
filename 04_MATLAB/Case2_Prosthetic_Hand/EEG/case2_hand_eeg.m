@@ -206,7 +206,7 @@ end
 %% ===================================================================== SUPERVISOR + PID + ACTUATORS
 function R = simulate(C, p, T, estop)
 % C: command (t, grasp, level, lost).  estop: [t_on t_off] or [].  Control step 5 ms, one PID per actuator.
-dt = 0.005; n = round(T/dt); m = numel(p.s0); s = p.s0; v = zeros(1,m); I = zeros(1,m); ref = p.s0; j = 0; nc = numel(C.t); yp = s; df = zeros(1,m);
+dt = 0.005; n = round(T/dt); m = numel(p.s0); s = p.s0; v = zeros(1,m); I = zeros(1,m); ref = p.s0; j = 0; nc = numel(C.t); yp = s; df = zeros(1,m); was = false(1,m);
 R.t = (0:n-1)'*dt; R.s = zeros(n,m); R.ref = R.s; R.V = R.s; R.N = R.s; R.Fa = R.s; R.on = zeros(n,1); R.mode = zeros(n,1);   % mode 0 open, 1 grasp, 2 force limit, 3 signal lost, 4 watchdog, 5 E-STOP
 for k = 1:n
   t = R.t(k); while j < nc && C.t(j+1) <= t, j = j + 1; end
@@ -217,9 +217,10 @@ for k = 1:n
   elseif j > 0 && C.lost(j), g = 0; mode = 3;
   elseif j > 0 && t - C.t(j) > p.watchdog, g = 0; mode = 4; end
   % the level (0..1) sets the grip-force limit of every finger
-  goal = p.s0 + g*(p.s1 - p.s0); lim = p.N_limit*max(lev, 0.2); vmax = p.v_ref*ones(1,m); vmax(N > 0.1) = p.v_touch;              % slow down after the first contact (force estimated from the motor current)
+  goal = p.s0 + g*(p.s1 - p.s0); lim = p.N_limit*max(lev, 0.2); vmax = p.v_ref.*ones(1,m); vt = p.v_touch.*ones(1,m); on = N > 0.1; vmax(on) = vt(on);              % slow down after the first contact (force estimated from the motor current)
   at = g & N > 0.95*lim; if any(at | (g & N > 0.80*lim)) && mode == 1, mode = 2; end
   goal(at) = min(goal(at), s(at)); hi = g & N > 1.05*lim; goal(hi) = s(hi) - 0.2;                      % each finger stops at its own force limit
+  first = on & ~was; was = on; ref(first) = min(ref(first), s(first));                                      % contact brake: drop the tracking lag at the first contact
   ref = ref + min(max(goal - ref, -p.v_ref*dt), vmax*dt); ref(hi) = min(ref(hi), s(hi));
   % ---- PID on the rod position
   y = round(s/p.res)*p.res; e = ref - y; df = df + (dt/0.03)*((y-yp)/dt - df)/(1+dt/0.03); yp = y;
@@ -257,7 +258,8 @@ p.s1 = p.sobj + 4.0;                                   % closing target beyond t
 p.G = [1.95 1.70 1.95 2.40 5.39];                      % finger speed at the contact point / rod speed (CAD) [mm/mm]
 p.kc = 2.0;                                            % contact stiffness, soft pad and object [N/mm] (assumption)
 p.fr = 3.0;                                            % friction of the linkage seen by the rod [N] (assumption)
-p.N_limit = 7.0; p.v_touch = 1.5; p.watchdog = 2.5; p.v_ref = 12;
+p.N_limit = 7.0; p.watchdog = 2.5;
+p.v_ref = 20./p.G; p.v_touch = 2.6./p.G;     % same fingertip speed for all fingers: 20 mm/s before contact, 2.6 mm/s after it [mm/s] [A]
 p.kp = 8; p.ki = 2; p.kd = 0.05; p.tau = 0.04; p.res = 0.02; p.dead = 0.03;
 p.load = @hand_load; p.pins = pin_table();
 end

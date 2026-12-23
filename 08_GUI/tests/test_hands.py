@@ -114,3 +114,39 @@ def test_electrode_off_opens_the_hand(case):
     r = simulate(p, 14, effort=lambda t: 0.6, source="EMG", emg_lost=[(10, 14)])
     assert r["mode"][-1] == "SIGNAL-LOST"
     assert r["tip_force"][-1].max() == 0.0
+
+
+@both_cases
+def test_broken_force_wire_opens_the_hand_and_needs_the_estop_to_clear(case):
+    p = CASES[case]()
+
+    def wire(sim):
+        sim.force_gain = float("nan") if 10 <= sim.t < 12 else 1.0
+    r = simulate(p, 28, eeg([(0, FOCUSED)], 28), estop=[(18, 19)], fault=wire)
+    assert r["mode"][(r["t"] > 17) & (r["t"] < 18)].tolist().count("SENSOR-FAULT") > 0
+    assert r["tip_force"][(r["t"] > 16) & (r["t"] < 18)].max() == 0.0
+    assert r["grip"][-1] > 0.5 * p.N_limit
+
+
+@both_cases
+def test_stuck_position_sensor_is_found(case):
+    p = CASES[case]()
+
+    def stuck(sim):
+        sim.position_stuck = sim.t >= 0.4
+    r = simulate(p, 14, eeg([(0, FOCUSED)], 14), object_present=False, fault=stuck)
+    assert r["mode"][-1] == "SENSOR-FAULT"
+    assert (r["s"].max(axis=0) < 0.8 * p.stroke).all()
+    assert r["closure"][-1] < 2.0
+
+
+@both_cases
+def test_restart_starts_from_the_real_position(case):
+    p = CASES[case]()
+
+    def restart(sim):
+        if abs(sim.t - 10) < 1e-6:
+            sim.ctrl.reset()
+    r = simulate(p, 14, eeg([(0, FOCUSED)], 14), fault=restart)
+    assert r["tip_force"][r["t"] > 10].max() < 1.05 * p.N_limit
+    assert np.abs(r["V"][r["t"] > 10]).max() < 1.0

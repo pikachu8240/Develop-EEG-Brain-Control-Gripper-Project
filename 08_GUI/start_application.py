@@ -159,7 +159,7 @@ CASE_NAMES = {1: {"en": "Hand Exoskeleton (weak hand, EEG + EMG)", "ar": "هيك
               2: {"en": "Prosthetic Hand (forearm amputation, EEG + EMG)", "ar": "يد صناعية (بتر الساعد، EEG + EMG)"}}
 CASES: dict = {
     1: dict(params=exoskeleton, frames="cad_frames", fax=4.0, color="#0d9488", rod_max=81.9,
-            note_en="HERO exoskeleton: 3 actuators pull the finger cables. Closure 100 % = fingers touch the cup",
+            note_en="HERO exoskeleton: 3 actuators push the finger cables. Closure 100 % = fingers touch the cup",
             note_ar="هيكل HERO: 3 مواتير بتشد كابلات الصوابع. الإغلاق 100 % = الصوابع لمست الكوباية"),
     2: dict(params=prosthetic_hand, frames="cad_frames_case2", fax=9.0, color="#7c3aed", rod_max=45.0,
             note_en="5 linear actuators bend the fingers through linkages. Closure 100 % = fingers touch the 40 mm object",

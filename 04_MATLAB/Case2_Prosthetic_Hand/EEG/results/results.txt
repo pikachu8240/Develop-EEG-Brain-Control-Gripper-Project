@@ -1,10 +1,10 @@
 CASE 2 PROSTHETIC HAND - EEG
 Recording eeg_20261202_182556: 2733 samples at 37.17 Hz, 71 windows, 71 usable
 States after debounce: Relaxed 8, Focused 59, Sleepy 0, none 4
-Closing commands: 3, time holding the object: 57.9 s
-Close command to contact of the four fingers: 0.59 s
-Fingertip force: mean while holding 6.76 N, peak 7.67 N (limit 7.0 N)
-Peak actuator force: 44.4 N, position error RMS in free motion: 0.33 mm
-Safety test: watchdog opens 2.51 s after the last decision; object released 0.28 s after E-STOP; peak force 7.77 N
+Closing commands: 3, time holding the object: 57.6 s
+Close command to contact of the four fingers: 0.60 s
+Fingertip force: mean while holding 6.52 N, peak 6.85 N (limit 7.0 N)
+Peak actuator force: 39.5 N, position error RMS in free motion: 0.31 mm
+Safety test: watchdog opens 2.51 s after the last decision; object released 0.36 s after E-STOP; peak force 6.86 N
 Multichannel motor imagery (SYNTHETIC): 1 ch 80 %, 4 ch 98 %, 8 ch 100 %
 Real: EEG recording. Simulated: actuators, hand and contact. State labels are pseudo-labels.

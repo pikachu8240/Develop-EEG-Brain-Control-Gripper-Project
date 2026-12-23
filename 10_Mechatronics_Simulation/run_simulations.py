@@ -223,6 +223,41 @@ def safety_checks(p):
     add("Tired muscle, EEG + EMG", "grasp kept until Relaxed", f"{hold[0]:.1f} to {hold[-1]:.1f} s", hold[-1] > 26 and r["grip"][-1] == 0)
     r = simulate(p, 20, F0)
     add("Actuator force", "below the stall force", f"{r['rod_force'].max():.1f} N of {p.F0[0]:.1f} N", (r["rod_force"].max(axis=0) < p.F0).all())
+
+    def faulty(**values):
+        def set_fault(sim):
+            for name, v in values.items():
+                setattr(sim, name, v)
+        return set_fault
+    peak = simulate(p, 20, F0, fault=faulty(force_gain=0.8))["tip_force"].max()
+    add("Force sensor reads 20 % low", f"peak force < {1.5 * p.N_limit:.2f} N", f"{peak:.2f} N", peak < 1.5 * p.N_limit)
+    peak = simulate(p, 20, F0, fault=faulty(force_delay=10))["tip_force"].max()
+    add("Force signal 50 ms late", f"peak force < {1.15 * p.N_limit:.2f} N", f"{peak:.2f} N", peak < 1.15 * p.N_limit)
+
+    def wire_breaks(sim):
+        sim.force_gain = float("nan") if sim.t >= 12 else 1.0
+    r = simulate(p, 20, F0, fault=wire_breaks)
+    add("Force sensor wire breaks", "hand opens", f"{released(r, 12):.2f} s", r["mode"][-1] == "SENSOR-FAULT" and r["grip"][-1] == 0)
+
+    def pot_sticks(sim):
+        sim.position_stuck = sim.t >= half
+    r = simulate(p, 20, F0, object_present=False, fault=pot_sticks)
+    fired = r["t"][r["mode"] == "SENSOR-FAULT"]
+    add("Position sensor sticks", "found in < 1 s, hand opens", f"{fired[0] - half:.2f} s", fired[0] - half < 1 and r["closure"][-1] < 3)
+    r = simulate(p, 20, F0, fault=faulty(supply=0.8))
+    add("Battery at 9.6 V", "still holds the object", f"{r['grip'][-1]:.1f} N", 0.6 * p.N_limit < r["grip"][-1] and r["tip_force"].max() < 1.15 * p.N_limit)
+
+    def object_taken(sim):
+        sim.plant.object_present = sim.t < 12
+    r = simulate(p, 20, F0, fault=object_taken)
+    add("Object is taken away", "travel inside the stroke", f"{(r['s'].max(axis=0) / p.stroke).max() * 100:.0f} %", (r["s"].max(axis=0) < p.stroke).all())
+
+    def restart(sim):
+        if abs(sim.t - 12) < DT / 2:
+            sim.ctrl.reset()
+    r = simulate(p, 20, F0, fault=restart)
+    after = r["tip_force"][r["t"] > 12].max()
+    add("Controller restarts while holding", "no jump of the force", f"{after:.2f} N", after < 1.05 * p.N_limit)
     return out
 
 
@@ -239,13 +274,13 @@ def safety_figures():
     ax.axis("off")
     ax.set(xlim=(0, 130), ylim=(-0.4, n + 1.2))
     X = (1, 34, 66, 88, 98, 120)
-    for x, h in zip(X, ("Check", "Criterion (Case 1)", "Case 1", "", "Case 2", "")):
+    for x, h in zip(X, ("Check", "Criterion", "Case 1", "", "Case 2", "")):
         ax.text(x, n + 0.45, h, weight="bold", fontsize=11.5, va="center")
     for i, (a, b) in enumerate(zip(rows[1], rows[2])):
         y = n - 0.55 - i
         if i % 2 == 0:
             ax.axhspan(y - 0.5, y + 0.5, color="#f1f5f9", zorder=0)
-        for x, s in zip(X, (a[0], a[1], a[2], None, b[2], None)):
+        for x, s in zip(X, (a[0], a[1] if a[1] == b[1] else f"{a[1]} / {b[1].split('< ')[-1]}".replace(' N /', ' /'), a[2], None, b[2], None)):
             if s:
                 ax.text(x, y, s, va="center", fontsize=11)
         for x, ok in ((88, a[3]), (120, b[3])):

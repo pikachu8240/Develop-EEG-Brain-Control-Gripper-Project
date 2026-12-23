@@ -1,6 +1,6 @@
 """Simulated surface EMG and the close/open command made from it. No EMG was recorded in this project.
 
-Signal chain (values of the MyoWare 2.0 guide): electrodes -> band-pass 20.8-498.4 Hz -> rectifier -> 3.6 Hz envelope -> Arduino ADC.
+Signal chain (values of the MyoWare 2.0 guide): electrodes -> band-pass 20.8-498.4 Hz -> rectifier -> 3.6 Hz envelope -> 12-bit ADC of the ESP32 (3.3 V).
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 from scipy.signal import lfilter
 
 FS = 2000            # simulation rate of the EMG [Hz]
-FC = 100             # rate at which the Arduino reads the envelope [Hz]
+FC = 100             # rate at which the ESP32 reads the envelope [Hz]
 
 
 @dataclass
@@ -27,7 +27,7 @@ class EmgSensor:
     HP, LP, ENV = 20.8, 498.4, 3.6
     GAIN = 200 * 30                    # ENV gain with a 30 kOhm potentiometer
     MVC_MV, BASE_MV, MAINS_MV = 0.50, 0.010, 0.015      # assumptions [mV]
-    VS = 5.0
+    VS, ADC = 3.3, 4095                # supply of the sensor and 12-bit converter of the ESP32
 
     def __init__(self, seed: int = 101):
         self.rng = np.random.default_rng(seed)
@@ -71,7 +71,7 @@ class EmgSensor:
                + self.BASE_MV * self.rng.standard_normal(n) + self.MAINS_MV * np.sin(2 * np.pi * 50 * t))
         x = self._lp(self._hp(raw, self.HP, "c"), self.LP, "d")
         y = float(self._lp(np.abs(x), self.ENV, "e")[-1]) * 1e-3 * self.GAIN
-        return round(min(max(y, 0.0), self.VS) / self.VS * 1023) / 1023 * self.VS
+        return round(min(max(y, 0.0), self.VS) / self.VS * self.ADC) / self.ADC * self.VS
 
 
 class EmgController:
