@@ -1,0 +1,8 @@
+CASE 2 PROSTHETIC HAND - EEG - OPENSIM 4.6-2026-06-22-85aaf64
+Mass beyond the elbow: natural 1.65 kg, prosthesis 0.70 kg of forearm + 0.763 kg of device (upper-bound mass)
+Elbow at 90 deg, natural arm: torque 2.91 N m, highest flexor activation 3.7 %
+Elbow at 90 deg, prosthesis: torque 2.29 N m, highest flexor activation 3.6 %
+Elbow at 90 deg, natural arm + 0.5 kg: torque 4.65 N m, highest flexor activation 6.1 %
+Elbow at 90 deg, prosthesis + 0.5 kg: torque 4.03 N m, highest flexor activation 6.4 %
+Static optimisation converged in 48 of 48 postures
+Real: the EEG recording behind the hand motion. Simulated: arm, muscles and hand. Muscle paths are simplified; maximum forces are literature values.

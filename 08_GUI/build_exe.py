@@ -13,8 +13,6 @@ import PyInstaller.__main__ as pyi
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parent; SEP = os.pathsep
 data = [(HERE / "software", "software"), (HERE / "cad_frames", "cad_frames"), (HERE / "cad_frames_case2", "cad_frames_case2"),
         (HERE / "app_icon.png", "."), (ROOT / "09_Data", "09_Data"), (ROOT / "11_Results", "11_Results")]
-cadp = ROOT / "03_CAD_SolidWorks" / "cad_parameters.json"
-if cadp.exists(): data.append((cadp, "03_CAD_SolidWorks"))
 ONEFILE = "--folder" not in sys.argv
 args = ["--noconfirm", "--clean", "--windowed", "--onefile" if ONEFILE else "--onedir", "--name", "Application", "--paths", str(HERE / "software"),
         "--collect-submodules", "sklearn", "--collect-submodules", "eegbio", "--hidden-import", "serial", "--hidden-import", "openpyxl",

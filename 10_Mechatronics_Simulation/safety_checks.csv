@@ -1,0 +1,31 @@
+case,check,criterion,measured,result
+1,E-STOP while holding,force is zero in < 2 s,1.74 s,PASS
+1,E-STOP while closing,"stops before contact, opens",peak closure 33 %,PASS
+1,Grasp after E-STOP is released,works again,2.9 N,PASS
+1,EEG data stop,open after 2.5 s,2.52 s,PASS
+1,EEG electrode off,hand opens,1.74 s,PASS
+1,User becomes drowsy,hand opens,1.74 s,PASS
+1,EMG electrode off,hand opens,1.30 s,PASS
+1,EMG cable cut,open after 2.5 s,2.50 s,PASS
+1,Muscle at rest for 60 s,hand never closes,closure 0.0 %,PASS
+1,Muscle twitch of 0.12 s,hand never closes,closure 0.0 %,PASS
+1,Maximum contraction for 20 s,peak force < 3.45 N,2.94 N,PASS
+1,Closing without an object,travel inside the stroke,92 %,PASS
+1,Object five times stiffer,peak force < 4.50 N,3.12 N,PASS
+1,"Tired muscle, EEG + EMG",grasp kept until Relaxed,7.8 to 27.1 s,PASS
+1,Actuator force,below the stall force,78.4 N of 81.9 N,PASS
+2,E-STOP while holding,force is zero in < 2 s,0.28 s,PASS
+2,E-STOP while closing,"stops before contact, opens",peak closure 16 %,PASS
+2,Grasp after E-STOP is released,works again,6.9 N,PASS
+2,EEG data stop,open after 2.5 s,2.52 s,PASS
+2,EEG electrode off,hand opens,0.28 s,PASS
+2,User becomes drowsy,hand opens,0.28 s,PASS
+2,EMG electrode off,hand opens,0.22 s,PASS
+2,EMG cable cut,open after 2.5 s,2.50 s,PASS
+2,Muscle at rest for 60 s,hand never closes,closure 0.0 %,PASS
+2,Muscle twitch of 0.12 s,hand never closes,closure 0.0 %,PASS
+2,Maximum contraction for 20 s,peak force < 8.05 N,7.59 N,PASS
+2,Closing without an object,travel inside the stroke,59 %,PASS
+2,Object five times stiffer,peak force < 10.50 N,20.65 N,FAIL
+2,"Tired muscle, EEG + EMG",grasp kept until Relaxed,4.6 to 26.2 s,PASS
+2,Actuator force,below the stall force,44.0 N of 64.3 N,PASS

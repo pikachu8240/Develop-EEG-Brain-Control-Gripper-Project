@@ -45,6 +45,6 @@ jobs:
           files: 08_GUI/dist/Application.exe
           name: EEG Hand System ${{ github.ref_name }}
           body: |
-            Stand-alone Windows program for the EEG brain-controlled gripper and prosthetic hand application.
+            Stand-alone Windows program for the EEG and EMG controlled hand exoskeleton and prosthetic hand application.
             Download `Application.exe` under Assets and double-click it. Nothing else needs to be installed.
             The first start takes 10 to 30 seconds. If Windows SmartScreen appears, click "More info" and then "Run anyway" (the file is not code-signed).

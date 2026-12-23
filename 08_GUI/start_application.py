@@ -6,9 +6,10 @@ Bio Mechatronics Project - Start Application  (GUI only, runs WITHOUT hardware)
 
 Three data sources (left panel):
   1. Recorded EEG  - replays any CSV from 09_Data/raw_recordings through the real pipeline
-                     (quality check -> features -> classifier -> debounce -> supervisor -> PID -> gripper)
+                     (quality check -> features -> classifier -> debounce -> supervisor -> PID -> hand)
   2. Manual states - you press Relaxed / Focused / Sleepy / Signal-lost yourself (no EEG needed)
   3. Live hardware - reads the Arduino over serial (only this mode needs the circuit)
+The control signal is EEG, simulated EMG (muscle slider) or both.
 Page 1 = welcome (logos, university, course, Start Application). Page 2 = the GUI. Settings box: language (EN/AR), light/dark, font size.
 
 All the logic lives in 08_GUI/software/eegbio; this file is only the user interface.
@@ -16,7 +17,6 @@ Needs: Python 3.10+, PyQt5, numpy, scipy, scikit-learn, matplotlib (pyserial onl
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
@@ -41,22 +41,23 @@ matplotlib.use("Qt5Agg")
 matplotlib.rcParams.update({"font.size": 8, "axes.titlesize": 9, "axes.labelsize": 8, "xtick.labelsize": 7, "ytick.labelsize": 7})
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
-from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer  # noqa: E402
-from PyQt5.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF  # noqa: E402
+from PyQt5.QtCore import Qt, QTimer  # noqa: E402
+from PyQt5.QtGui import QColor, QFont, QIcon, QPalette, QPixmap  # noqa: E402
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox,  # noqa: E402
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy)
 
-from eegbio.actuator import GripperParams, GripperPlant  # noqa: E402
 from eegbio.config import MODEL_PATH, RAW_DIR, STATE_COLORS, STATE_NAMES  # noqa: E402
-from eegbio.controller import PID, SetpointShaper, Supervisor  # noqa: E402
+from eegbio.controller import SOURCES  # noqa: E402
+from eegbio.emg import EmgController  # noqa: E402
 from eegbio.features import FEATURE_NAMES, window_features  # noqa: E402
 from eegbio.io import load_recording  # noqa: E402
-from eegbio.simulation import load_gains  # noqa: E402
+from eegbio.hands import exoskeleton, prosthetic_hand  # noqa: E402
+from eegbio.simulation import DT, HandSimulator  # noqa: E402
 from eegbio.states import Decision, StateEstimator, load_bundle  # noqa: E402
 
-PROJECT_TITLE = "EEG-Controlled Assistive and Prosthetic Hand System"
-PROJECT_SUBTITLE = "A safety-supervised biomechatronic system: EEG acquisition, state classification, control and musculoskeletal simulation"
+PROJECT_TITLE = "EEG and EMG Controlled Hand Exoskeleton and Prosthetic Hand"
+PROJECT_SUBTITLE = "A safety-supervised biomechatronic system: EEG acquisition, simulated EMG, state classification, control and musculoskeletal simulation"
 # ---- editable project information (shown on the About tab) ----
 INFO = {"University": "Benha University", "Faculty": "Faculty of Engineering", "Department": "Mechatronics Engineering",
         "Course": "Biomechatronics (MAM 433), Fall 2026-2027", "Supervisor": "Dr. Muhammed Gaafar",
@@ -75,39 +76,39 @@ TXT = {
         "start_app": "Start Application", "data_source": "Data source", "src0": "Recorded EEG (replay)", "src1": "Manual states (no EEG)", "src2": "Live hardware (serial)",
         "browse": "Browse CSV...", "speed": "Speed", "serial_ph": "serial port (COM5 or /dev/ttyACM0)", "run": "Run", "start": "Start", "pause": "Pause", "resume": "Resume",
         "reset": "Reset", "manual": "Manual states", "b_relaxed": "Relaxed  (open)", "b_focused": "Focused  (grasp)", "b_sleepy": "Sleepy  (release)",
-        "b_lost": "Signal lost (electrode off)", "safety": "Safety", "estop": "E-STOP  (press to stop and open)", "drive": "Drive device from EEG",
+        "b_lost": "Signal lost (electrode off)", "safety": "Safety", "estop": "E-STOP  (press to stop and open)", "drive": "Move the device",
         "settings": "Settings", "home": "Home", "apply": "Apply", "cancel": "Cancel", "hist": "Plot history (s)", "feats": "Show feature values", "speed_def": "Default replay speed", "language": "Language", "theme": "Theme", "light": "Light", "dark": "Dark", "fontsize": "Font size", "small": "Small", "medium": "Medium", "large": "Large",
         "back": "Back to start page", "value": "Value", "now": "Now", "live_eeg": "Live EEG signal", "ready": "Ready. Press Start.",
         "nofile": "No recording found - use Browse CSV...", "badcsv": "Could not read this CSV (empty or invalid).", "replaying": "Replaying {n} (fs = {fs:.1f} Hz, {d:.0f} s)",
         "manual_hint": "Manual mode: press a state button on the left.", "connecting": "Connecting to {p} ...", "rec_done": "Recording finished.", "serial_err": "Serial error: {e}",
-        "live_n": "Live: {n} new samples", "badge": "EEG state:  {s}      |      mode:  {m}", "view_cap": "Top view, dimensions from the CAD model (Ø40 mm object)",
+        "live_n": "Live: {n} new samples", "badge": "EEG state:  {s}      |      mode:  {m}",
         "state_Relaxed": "Relaxed", "state_Focused": "Focused", "state_Sleepy": "Sleepy",
     },
     "ar": {
         "start_app": "ابدأ التطبيق", "data_source": "مصدر البيانات", "src0": "تسجيل EEG (إعادة تشغيل)", "src1": "حالات يدوية (بدون EEG)", "src2": "هاردوير مباشر (Serial)",
         "browse": "اختيار ملف CSV...", "speed": "السرعة", "serial_ph": "منفذ Serial (COM5 أو /dev/ttyACM0)", "run": "تشغيل", "start": "ابدأ", "pause": "إيقاف مؤقت", "resume": "استئناف",
         "reset": "إعادة ضبط", "manual": "الحالات اليدوية", "b_relaxed": "مسترخي (فتح)", "b_focused": "مركز (قبض)", "b_sleepy": "نعسان (تحرير)",
-        "b_lost": "فقد الإشارة (القطب مفصول)", "safety": "الأمان", "estop": "إيقاف طوارئ (افتح الجهاز)", "drive": "تحريك الجهاز من الـ EEG",
+        "b_lost": "فقد الإشارة (القطب مفصول)", "safety": "الأمان", "estop": "إيقاف طوارئ (افتح الجهاز)", "drive": "تحريك الجهاز",
         "settings": "الإعدادات", "home": "الرئيسية", "apply": "تطبيق", "cancel": "إلغاء", "hist": "مدة الرسم (ثانية)", "feats": "إظهار قيم الـ features", "speed_def": "سرعة التشغيل الافتراضية", "language": "اللغة", "theme": "المظهر", "light": "فاتح", "dark": "داكن", "fontsize": "حجم الخط", "small": "صغير", "medium": "متوسط", "large": "كبير",
         "back": "الرجوع للصفحة الرئيسية", "value": "القيمة", "now": "الآن", "live_eeg": "إشارة EEG المباشرة", "ready": "جاهز. اضغط ابدأ.",
         "nofile": "مفيش تسجيل - استخدم اختيار ملف CSV", "badcsv": "تعذر قراءة الملف (فاضي أو غير صالح).", "replaying": "جاري تشغيل {n} (معدل العينات {fs:.1f} Hz، {d:.0f} ثانية)",
         "manual_hint": "الوضع اليدوي: اضغط على زرار حالة من اليسار.", "connecting": "جاري الاتصال بـ {p} ...", "rec_done": "انتهى التسجيل.", "serial_err": "خطأ Serial: {e}",
-        "live_n": "مباشر: {n} عينة جديدة", "badge": "حالة EEG:  {s}      |      الوضع:  {m}", "view_cap": "منظر علوي بأبعاد من نموذج الـ CAD (جسم Ø40 مم)",
+        "live_n": "مباشر: {n} عينة جديدة", "badge": "حالة EEG:  {s}      |      الوضع:  {m}",
         "state_Relaxed": "مسترخي", "state_Focused": "مركز", "state_Sleepy": "نعسان",
         "row:source": "المصدر", "row:sampling rate fs [Hz]": "معدل العينات fs [Hz]", "row:window quality": "جودة النافذة", "row:probability Relaxed": "احتمال مسترخي",
         "row:probability Focused": "احتمال مركز", "row:probability Sleepy": "احتمال نعسان", "row:confidence": "الثقة", "row:supervisor mode": "وضع الـ Supervisor",
-        "row:target q [rad]": "الزاوية الهدف [rad]", "row:jaw q [rad]": "زاوية الفك [rad]", "row:grip force [N]": "قوة القبضة [N]", "row:motor current [A]": "تيار الموتور [A]",
-        "row:motor voltage [V]": "جهد الموتور [V]", "row:sim time [s]": "زمن المحاكاة [s]",
+        "row:reference closure [%]": "الإغلاق المطلوب [%]", "row:closure [%]": "الإغلاق [%]", "row:grip force [N]": "قوة طرف الصباع [N]", "row:actuator force [N]": "قوة الموتور [N]",
+        "row:EMG command [0-1]": "أمر الـ EMG [0-1]", "row:control signal": "إشارة التحكم" , "row:sim time [s]": "زمن المحاكاة [s]",
     },
 }
 TXT["en"].update({"export_xlsx": "Export Excel (.xlsx)", "export_pdf": "Export PDF report", "demo": "Demo mode (auto scenario)", "export": "Export run (CSV + PNG)", "console": "Event console", "tab_live": "Live", "tab_results": "Results", "tab_about": "About",
-    "gauge_force": "Grip force", "gauge_q": "Jaw angle", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered, jaw angle = simulated q)",
-    "exported": "Exported to {p}", "demo_on": "Demo started: focus, relax, E-STOP, drowsy, signal lost, watchdog", "pick_result": "Result figure",
-    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>EEG-controlled assistive gripper and prosthetic hand (concept)</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy) &rarr; supervisor (debounce, watchdog, E-STOP, force ceiling) &rarr; PID &rarr; motor and device model &rarr; plots, gauges and a CAD view.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose a data source (manual states, a recording, or the serial port). 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF report.</p><h3>Real or simulated</h3><p>Only the EEG acquisition circuit is real hardware. The classifier uses pseudo-labels, and the gripper, hand, controller and CAD are simulations. No clinical test was done.</p><h3>Where things are</h3><p>12_Report: technical report. 03_CAD_SolidWorks: STEP/STL/drawings. 04_MATLAB, 05_Simulink_Simscape, 06_OpenSim: models. 11_Results: result figures shown in the Results tab.</p>"})
+    "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (simulated EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
+    "exported": "Exported to {p}", "demo_on": "Demo started (scenario of the selected control signal)", "pick_result": "Result figure",
+    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>Hand exoskeleton and prosthetic hand controlled by EEG and EMG</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy), or simulated EMG &rarr; close and open command &rarr; supervisor (debounce, watchdog, E-STOP, force limit per finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a CAD view.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose the control signal (EEG, EMG or both) and a data source (manual states, a recording, or the serial port). For EMG, move the muscle slider. 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF report.</p><h3>Real or simulated</h3><p>Only the EEG circuit and its recordings are real. The EMG signal, the controller, the exoskeleton and the prosthetic hand are simulated, and the classifier uses pseudo-labels. No test on patients was done.</p><h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p><h3>Where things are</h3><p>12_Report: technical report. 03_CAD_SolidWorks: STEP/STL/drawings. 04_MATLAB, 05_Simulink_Simscape, 06_OpenSim: models. 11_Results: result figures shown in the Results tab.</p>"})
 TXT["ar"].update({"export_xlsx": "تصدير Excel (.xlsx)", "export_pdf": "تصدير تقرير PDF", "demo": "وضع العرض (سيناريو تلقائي)", "export": "تصدير التشغيل (CSV + PNG)", "console": "سجل الأحداث", "tab_live": "مباشر", "tab_results": "النتائج", "tab_about": "عن المشروع",
-    "gauge_force": "قوة القبضة", "gauge_q": "زاوية الفك", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب زاوية q المحاكاة)",
-    "exported": "اتصدّر في {p}", "demo_on": "بدأ العرض: تركيز، استرخاء، طوارئ، نعاس، فقد إشارة، watchdog", "pick_result": "شكل النتيجة",
-    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>جريبر مساعد وتصور ليد صناعية بالتحكم من EEG</b><br>جامعة بنها - كلية الهندسة - Biomechatronics (MAM 433)</p><h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها: نافذة EEG &larr; 13 feature &larr; حالة من Random Forest (Relaxed / Focused / Sleepy) &larr; supervisor &larr; PID &larr; موديل الموتور والجهاز &larr; رسومات وعدادات وعرض CAD.</p><h3>الاستخدام</h3><p>اختار الجهاز من الصندوق فوق، واختار مصدر البيانات، واضغط Start أو Demo mode، وبعدها Export لحفظ CSV/PNG أو Excel أو تقرير PDF.</p><h3>حقيقي ولا محاكاة</h3><p>دايرة تسجيل EEG هي الجزء الحقيقي الوحيد. الباقي محاكاة، ومفيش تجربة إكلينيكية.</p><h3>الملفات</h3><p>12_Report التقرير، 03_CAD_SolidWorks الـ CAD، 11_Results صور النتائج اللي في تبويب النتائج.</p>"})
+    "gauge_force": "قوة القبضة", "gauge_q": "الإغلاق", "control": "إشارة التحكم", "ctl_EEG": "EEG (المخ)", "ctl_EMG": "EMG (العضلة، محاكاة)", "ctl_EEG+EMG": "EEG + EMG مع بعض", "effort": "انقباض العضلة (EMG محاكاة)", "emg_lost": "قطب الـ EMG مفصول", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب الإغلاق المحاكى)",
+    "exported": "اتصدّر في {p}", "demo_on": "بدأ العرض (سيناريو إشارة التحكم المختارة)", "pick_result": "شكل النتيجة",
+    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>هيكل خارجي لليد ويد صناعية بالتحكم من EEG و EMG</b><br>جامعة بنها - كلية الهندسة - Biomechatronics (MAM 433)</p><h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها: نافذة EEG &larr; 13 feature &larr; حالة من Random Forest (Relaxed / Focused / Sleepy) &larr; supervisor &larr; PID &larr; موديل الموتور والجهاز &larr; رسومات وعدادات وعرض CAD.</p><h3>الاستخدام</h3><p>اختار الجهاز من الصندوق فوق، واختار مصدر البيانات، واضغط Start أو Demo mode، وبعدها Export لحفظ CSV/PNG أو Excel أو تقرير PDF.</p><h3>حقيقي ولا محاكاة</h3><p>دايرة الـ EEG وتسجيلاتها هي الجزء الحقيقي الوحيد. الـ EMG والأجهزة والتحكم محاكاة، ومفيش تجربة على مرضى. تصميم الحالة الأولى HERO من Araujo et al. 2021 برخصة CC BY-NC-SA 4.0.</p><h3>الملفات</h3><p>12_Report التقرير، 03_CAD_SolidWorks الـ CAD، 11_Results صور النتائج اللي في تبويب النتائج.</p>"})
 MODE_AR = {"GRASP": "قبض", "OPEN": "فتح", "DROWSY-RELEASE": "تحرير (نعاس)", "WATCHDOG": "Watchdog", "SIGNAL-LOST": "فقد إشارة", "E-STOP": "طوارئ", "init": "بدء", "GRASP-FORCE-LIMIT": "قبض (حد القوة)"}
 
 
@@ -153,77 +154,82 @@ def apply_theme(app) -> None:
     f = app.font()
     f.setPointSize(SET["font"])
     app.setFont(f)
-P = GripperParams()
 # ============================================================================== EDIT HERE: names of the two cases (shown on the welcome page and on the GUI)
-CASE_NAMES = {1: {"en": "EEG Assistive Gripper (intact limb)", "ar": "جهاز مساعد بالـ EEG (طرف سليم)"},
-              2: {"en": "EEG Prosthetic Hand (amputee, concept)", "ar": "يد صناعية بالـ EEG (بتر، تصور مبدئي)"}}
-CASES: dict = {}
+CASE_NAMES = {1: {"en": "Hand Exoskeleton (weak hand, EEG + EMG)", "ar": "هيكل خارجي لليد (يد ضعيفة، EEG + EMG)"},
+              2: {"en": "Prosthetic Hand (forearm amputation, EEG + EMG)", "ar": "يد صناعية (بتر الساعد، EEG + EMG)"}}
+CASES: dict = {
+    1: dict(params=exoskeleton, frames="cad_frames", fax=4.0, color="#0d9488", rod_max=81.9,
+            note_en="HERO exoskeleton: 3 actuators pull the finger cables. Closure 100 % = fingers touch the cup",
+            note_ar="هيكل HERO: 3 مواتير بتشد كابلات الصوابع. الإغلاق 100 % = الصوابع لمست الكوباية"),
+    2: dict(params=prosthetic_hand, frames="cad_frames_case2", fax=9.0, color="#7c3aed", rod_max=45.0,
+            note_en="5 linear actuators bend the fingers through linkages. Closure 100 % = fingers touch the 40 mm object",
+            note_ar="5 مواتير خطية بتتني الصوابع بوصلات. الإغلاق 100 % = الصوابع لمست الجسم 40 مم"),
+}
+CLOSURE_MAX = 180.0          # % on the plots; above 100 % the soft pads and the object are compressed
 
-
-def _make_cases() -> None:
-    from eegbio.controller import SupervisorCfg
-    CASES[1] = dict(params=P, sup=SupervisorCfg(), qmax=1.139, qobj=0.55, fceil=7.0, fax=12.0, qax=1.2, qfull=1.139, frames="cad_frames", frame_max=1.139,
-                    qlabel="jaw q [rad]", flabel="force [N]", fmt_q="{q:.2f} rad", fmt_f="{f:.1f} N",
-                    note_en="Gripper: q = jaw angle, force = grip force", note_ar="الجريبر: q = زاوية الفك، force = قوة القبضة")
-    try:
-        import prosthesis_model as PM
-        sm = PM.summary()
-        p2, s_c, qs = PM.plant_params(sm)
-        tn = sm["T_total_N"]
-        q_grasp = (s_c + tn / PM.K_CONTACT / (sm["excursion_full_mm"] / 1e3)) * qs
-        CASES[2] = dict(params=p2, sup=SupervisorCfg(q_grasp=q_grasp, f_limit=1.15 * tn), qmax=p2.q_max, qobj=s_c * qs, fceil=1.15 * tn, fax=1.1 * p2.F_max / 1.6, qax=1.2 * qs, qfull=qs,
-                        frames="cad_frames_case2", frame_max=qs, qlabel="spool q [rad]", flabel="tension [N]", fmt_q="closure {q:.0f} %", fmt_f="{f:.0f} N",
-                        note_en="Prosthesis: q = spool angle, force = total tendon tension (4 fingers), closure = q / q_full", note_ar="اليد الصناعية: q = زاوية البكرة، force = شد الأوتار الكلي (4 صوابع)، closure = q / q_full")
-    except Exception as ex:   # Case 2 needs 08_GUI/software/prosthesis_model.py
-        print("Case 2 unavailable:", ex)
-
-
-_make_cases()
 TICK_MS = 40                 # GUI tick; the control loop runs at 1 kHz inside it
 PLOT_EVERY = 5               # redraw plots every N ticks
 HIST_S = 30.0                # default seconds of history in the q/force plots (changed by SET["hist"])
 EEG_SHOW_S = 10.0
 
-# ---- geometry (mm) for the drawing, taken from the CAD model when available
-GEO = dict(pivot_half=14.0, jaw_len=80.0, jaw_w=8.0, theta0=0.45, pad_t=2.0, pad_u0=40.0, pad_u1=76.0,
-           obj_r=20.0, xc=61.54, housing_x0=-62.0, housing_x1=14.0, housing_y=31.0)
-try:
-    _cad = json.loads((ROOT / "03_CAD_SolidWorks" / "cad_parameters.json").read_text())
-    GEO.update({k: v for k, v in _cad["design_parameters_mm"].items() if k in GEO})
-    GEO["xc"] = _cad["contact"]["object_distance_xc_mm"]
-except Exception:   # the GUI must still start without the CAD folder
-    pass
-
-
 # =============================================================================== simulation engine (no Qt)
 class Engine:
-    """EEG samples / manual decisions -> supervisor -> shaper -> PID -> driver -> gripper plant."""
+    """EEG samples, manual decisions or simulated EMG -> supervisor -> PID -> actuators -> hand and object."""
 
-    def __init__(self, case: int = 1) -> None:
+    def __init__(self, case: int = 1, control: str = "EEG") -> None:
         self.case = case if case in CASES else 1
         self.cp = CASES[self.case]
+        self.params = self.cp["params"]()
+        self.control = control
         self.bundle = load_bundle(MODEL_PATH)
-        self.gains = load_gains()
+        self.sim: HandSimulator | None = None
         self.reset(37.0)
 
     def reset(self, fs: float) -> None:
+        old = self.sim
         self.fs = fs
         self.est = StateEstimator(fs, self.bundle)
-        self.plant = GripperPlant(self.cp["params"], object_present=True)
-        self.pid = PID(self.gains.kp, self.gains.ki, self.gains.kd, 1e-3, self.cp["params"].V_max)
-        self.shaper = SetpointShaper(1e-3)
-        estop = bool(getattr(self, "sup", None) and self.sup.estop)
-        self.sup = Supervisor(self.cp["sup"])
-        self.sup.estop = estop
-        self.t = 0.0
+        self.sim = HandSimulator(self.params, self.control)
+        if old is not None:                      # keep what the user set on the screen
+            self.sim.sup.estop, self.sim.effort = old.sup.estop, old.effort
+            self.sim.ctrl.pid.kp, self.sim.ctrl.pid.ki, self.sim.ctrl.pid.kd = old.ctrl.pid.kp, old.ctrl.pid.ki, old.ctrl.pid.kd
         self.pending: list[Decision] = []
         self.last: Decision | None = None
-        self.prev_tgt = 0.0
-        self.V = 0.0
-        self.tgt = 0.0
-        self.ref = 0.0
         self.drive = True
         self.last_feats: dict[str, float] | None = None
+        self._left = 0.0
+
+    # ---- values shown on the screen
+    @property
+    def t(self) -> float:
+        return self.sim.t
+
+    @property
+    def mode(self) -> str:
+        return self.sim.sup.mode
+
+    @property
+    def closure(self) -> float:
+        return self.sim.plant.closure
+
+    @property
+    def reference(self) -> float:
+        return float(self.params.closure(self.sim.ctrl.ref)[list(self.params.main)].mean())
+
+    @property
+    def grip(self) -> float:
+        return self.sim.plant.grip
+
+    @property
+    def rod_force(self) -> float:
+        return float(self.sim.plant.rod_force.max())
+
+    @property
+    def emg_u(self) -> float:
+        return self.sim.sup.emg.u
+
+    def set_control(self, control: str) -> None:
+        self.control = self.sim.sup.source = control
 
     def feed(self, samples) -> None:
         for d in self.est.push(samples):
@@ -239,19 +245,15 @@ class Engine:
         self.last = d
 
     def advance(self, sim_seconds: float, log) -> None:
-        for _ in range(int(round(sim_seconds * 1000))):
-            new = self.pending.pop(0) if self.pending and self.drive else None
-            if not self.drive:
-                self.pending.clear()
-            self.t += 1e-3
-            self.tgt = self.sup.update(self.t, new, self.plant.force)
-            if abs(self.tgt - self.prev_tgt) > 0.05:
-                self.pid.I = 0.0
-            self.prev_tgt = self.tgt
-            self.ref = self.shaper.update(self.tgt)
-            self.V = self.pid.update(self.ref, self.plant.measure_q(), sat_hint=abs(self.plant.i) >= 0.95 * self.cp["params"].I_max)
-            self.plant.advance(self.V, 1e-3)
-            if int(round(self.t * 1000)) % 10 == 0:
+        self._left += sim_seconds
+        while self._left >= DT:
+            self._left -= DT
+            new = self.pending.pop(0) if self.pending else None
+            if not self.drive:                   # watch the decisions without moving the device
+                new = None
+                self.sim.effort = 0.0
+            self.sim.step(new)
+            if self.sim.k % 2 == 0:
                 log(self)
 
 
@@ -282,62 +284,6 @@ class SerialSource(threading.Thread):
 
 
 # =============================================================================== widgets
-class GripperView(QWidget):
-    """Top view of the CAD gripper (same dimensions as 03_CAD_SolidWorks)."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.setMinimumSize(420, 380)
-        self.q = 0.0
-        self.force = 0.0
-
-    def paintEvent(self, _e) -> None:  # noqa: N802
-        g = GEO
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.fillRect(self.rect(), QColor(TH()["view_bg"]))
-        sc = min(self.width() / 185.0, self.height() / 130.0)
-        ox, oy = self.width() * 0.42, self.height() * 0.5
-
-        def pt(x, y):
-            return QPointF(ox + x * sc, oy - y * sc)
-
-        p.setPen(QPen(QColor("#475569"), 1.5))
-        p.setBrush(QColor("#94a3b8"))
-        p.drawRect(QRectF(pt(g["housing_x0"], g["housing_y"]), pt(g["housing_x1"], -g["housing_y"])))
-        phi = min(max(self.q, 0.0), 1.139) / 2
-        th = g["theta0"] - phi
-        L, w, yp = g["jaw_len"], g["jaw_w"], g["pivot_half"]
-
-        def draw_jaw(side: int, x0, x1, y0, y1, color):
-            # build in own frame (jaw along +x, inner face toward -y for the upper jaw), then mirror for the lower one
-            poly = QPolygonF()
-            for lx, ly in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)):
-                c, s = np.cos(th), np.sin(th)
-                X, Y = c * lx - s * ly, s * lx + c * ly
-                poly.append(pt(X, side * (Y + yp)))
-            p.setBrush(QColor(color))
-            p.setPen(QPen(QColor("#1e293b"), 1))
-            p.drawPolygon(poly)
-
-        for side in (1, -1):
-            draw_jaw(side, 0, L, -w / 2, w / 2, "#0d9488" if side == 1 else "#14b8a6")
-            draw_jaw(side, g["pad_u0"], g["pad_u1"], -w / 2 - g["pad_t"], -w / 2, "#1f2937")
-        r = g["obj_r"] * sc
-        col = QColor("#f59e0b") if self.force < 6.0 else QColor("#dc2626")
-        p.setBrush(QBrush(col))
-        p.setPen(QPen(QColor("#92400e"), 1.5))
-        p.drawEllipse(pt(g["xc"], 0), r, r)
-        p.setBrush(QColor("#e2e8f0"))
-        p.setPen(QPen(QColor("#334155"), 1.2))
-        for side in (1, -1):
-            p.drawEllipse(pt(0, side * yp), 3.2 * sc, 3.2 * sc)
-        p.setPen(QColor(TH()["muted"]))
-        p.setFont(QFont("Arial", 8))
-        p.drawText(8, self.height() - 8, T("view_cap"))
-        p.end()
-
-
 class Badge(QLabel):
     def __init__(self) -> None:
         super().__init__("-")
@@ -516,7 +462,8 @@ class MainWindow(QMainWindow):
         self.src_serial: SerialSource | None = None
         self.serial_buf: deque = deque(maxlen=20000)
         self.eeg = deque(maxlen=int(EEG_SHOW_S * 250))
-        self.hist = {k: deque() for k in ("t", "q", "ref", "tgt", "F", "I")}
+        self.hist = {k: deque() for k in ("t", "q", "ref", "F", "R", "U")}          # window shown on the plots
+        self.full = {k: deque(maxlen=360000) for k in self.hist}                    # whole run (up to 1 h), used by the exports
         self.tick_n = 0
         self._acc = 0.0
         self.stack = QStackedWidget()
@@ -534,6 +481,7 @@ class MainWindow(QMainWindow):
         self.timer.start()
         self._refresh_recordings()
         self._on_source()
+        self._on_control()
 
     # ------------------------------------------------------------------ pages / settings
     def _make_welcome(self) -> None:
@@ -554,7 +502,8 @@ class MainWindow(QMainWindow):
         if case != self.case or self.eng.case != case:
             self._reset()
             self.case = case
-            self.eng = Engine(case)
+            self.eng = Engine(case, self._control())
+            self.eng.sim.effort = self.sl_emg.value() / 100.0
         self.cmb_case.blockSignals(True)
         self.cmb_case.setCurrentIndex(0 if case == 1 else 1)
         self.cmb_case.blockSignals(False)
@@ -564,17 +513,16 @@ class MainWindow(QMainWindow):
         cp = CASES[self.case]
         lang = SET["lang"] if SET["lang"] in ("en", "ar") else "en"
         self.case_lbl.setText(CASE_NAMES[self.case][lang] + "   |   " + cp["note_" + lang])
-        self.case_lbl.setStyleSheet(f"background:{'#0d9488' if self.case == 1 else '#7c3aed'}; color:white; font-weight:700; padding:5px; border-radius:5px;")
+        self.case_lbl.setStyleSheet(f"background:{cp['color']}; color:white; font-weight:700; padding:5px; border-radius:5px;")
         self.setWindowTitle(PROJECT_TITLE + " - " + CASE_NAMES[self.case][lang])
         self.bar_f.setRange(0, int(cp["fax"] * 100))
-        self.bar_q.setRange(0, int(cp["qmax"] * 1000))
-        self.axQ.set_ylabel(cp["qlabel"])
-        self.axF.set_ylabel(cp["flabel"])
-        self.hq.set_ydata([cp["qobj"], cp["qobj"]])
-        self.hf.set_ydata([cp["fceil"], cp["fceil"]])
-        self.view.setVisible(self.case == 1)
+        self.lF.set_color(cp["color"])
+        self.lQ.set_color(cp["color"])
+        lim = self.eng.params.N_limit
+        self.hf.set_ydata([lim, lim])
+        self._pid_default = (self.eng.params.kp, self.eng.params.ki, self.eng.params.kd)
+        self._show_gains()
         self.cad_frames = self._load_cad_frames()
-        self.cad_lbl.setMinimumHeight(190 if self.case == 1 else 330)
         self.canvas.draw_idle()
 
     def _open_settings(self) -> None:
@@ -596,6 +544,7 @@ class MainWindow(QMainWindow):
         apply_theme(QApplication.instance())
         on_gui = self.stack.currentWidget() is self.gui_page
         src = self.cmb_src.currentIndex() if self.gui_page is not None else 0
+        ctl = self.cmb_ctl.currentIndex() if self.gui_page is not None else 0
         old = self.gui_page
         self._reset() if old is not None else None
         self._build()
@@ -606,6 +555,7 @@ class MainWindow(QMainWindow):
             old.deleteLater()
         self._refresh_recordings()
         self.cmb_src.setCurrentIndex(src)
+        self.cmb_ctl.setCurrentIndex(ctl)
         self._make_welcome()
         self.stack.setCurrentWidget(self.gui_page if on_gui else self.welcome)
 
@@ -664,6 +614,24 @@ class MainWindow(QMainWindow):
         left_sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         left_sa.setFixedWidth(325)
         body.addWidget(left_sa, 0)
+        g0 = QGroupBox(T("control"))
+        l0 = QVBoxLayout(g0)
+        self.cmb_ctl = QComboBox()
+        self.cmb_ctl.addItems([T("ctl_" + c) for c in SOURCES])
+        self.cmb_ctl.currentIndexChanged.connect(self._on_control)
+        l0.addWidget(self.cmb_ctl)
+        self.lbl_emg = QLabel(T("effort") + ": 0 %")
+        self.lbl_emg.setWordWrap(True)
+        l0.addWidget(self.lbl_emg)
+        self.sl_emg = QSlider(Qt.Horizontal)
+        self.sl_emg.setRange(0, 100)
+        self.sl_emg.setMinimumHeight(26)
+        self.sl_emg.valueChanged.connect(self._on_effort)
+        l0.addWidget(self.sl_emg)
+        self.chk_emg = QCheckBox(T("emg_lost"))
+        self.chk_emg.toggled.connect(lambda on: setattr(self.eng.sim, "emg_lost", on))
+        l0.addWidget(self.chk_emg)
+        left.addWidget(g0)
         g1 = QGroupBox(T("data_source"))
         l1 = QVBoxLayout(g1)
         self.cmb_src = QComboBox()
@@ -736,7 +704,7 @@ class MainWindow(QMainWindow):
         self.btn_estop.setCheckable(True)
         self.btn_estop.setObjectName("estop")
         def _estop(on):
-            setattr(self.eng.sup, "estop", on)
+            setattr(self.eng.sim.sup, "estop", on)
             self.btn_estop.setText("E-STOP ACTIVE  (press to release)" if on else T("estop"))
         self.btn_estop.toggled.connect(_estop)
         l4.addWidget(self.btn_estop)
@@ -750,23 +718,19 @@ class MainWindow(QMainWindow):
         l5 = QGridLayout(g5)
         l5.setVerticalSpacing(4)
         self.pid_lbl = {}; self.pid_sl = {}
-        self._pid_default = (self.eng.gains.kp, self.eng.gains.ki, self.eng.gains.kd)
-        for r_, (nm, val, hi) in enumerate((("Kp", self.eng.gains.kp, 30.0), ("Ki", self.eng.gains.ki, 10.0), ("Kd", self.eng.gains.kd, 0.05))):
-            lab = QLabel(f"{nm} = {val:.4f}" if nm == "Kd" else f"{nm} = {val:.3f}")
+        self._pid_default = (self.eng.params.kp, self.eng.params.ki, self.eng.params.kd)
+        for r_, (nm, hi) in enumerate((("Kp", 20.0), ("Ki", 10.0), ("Kd", 0.5))):
+            lab = QLabel(nm)
             lab.setMinimumWidth(110)
             sl = QSlider(Qt.Horizontal)
             sl.setRange(0, 1000)
             sl.setMinimumHeight(24)
-            sl.setValue(int(min(1.0, val / hi) * 1000))
             sl.valueChanged.connect(lambda v, n=nm.lower(), h=hi, lb=lab, nm_=nm: self._set_gain(n, v / 1000.0 * h, lb, nm_))
             l5.addWidget(lab, 2 * r_, 0)
             l5.addWidget(sl, 2 * r_ + 1, 0)
             self.pid_lbl[nm] = lab; self.pid_sl[nm] = (sl, hi)
         b_pid = QPushButton("Reset gains to default")
-        def _pid_reset():
-            for (nm_, (sl_, hi_)), v_ in zip(self.pid_sl.items(), self._pid_default):
-                sl_.setValue(int(min(1.0, v_ / hi_) * 1000))
-        b_pid.clicked.connect(_pid_reset)
+        b_pid.clicked.connect(self._reset_gains)
         l5.addWidget(b_pid, 6, 0)
         left.addWidget(g5)
 
@@ -781,43 +745,44 @@ class MainWindow(QMainWindow):
         for gb_ in left_w.findChildren(QGroupBox):
             gb_.setStyleSheet("QGroupBox{margin-top:16px; padding-top:8px; font-weight:700;} QGroupBox::title{subcontrol-origin:margin; left:8px;}")
 
-        # ---- centre: badge + gripper + plots
+        # ---- centre: badge + CAD view + plots
         mid = QVBoxLayout()
         body.addLayout(mid, 1)
         self.badge = Badge()
         mid.addWidget(self.badge)
         row = QHBoxLayout()
-        self.view = GripperView()
         col = QVBoxLayout()
-        col.addWidget(self.view, 3)
         self.cad_lbl = QLabel()
         self.cad_lbl.setAlignment(Qt.AlignCenter)
-        self.cad_lbl.setMinimumHeight(190)
+        self.cad_lbl.setMinimumSize(300, 320)
         self.cad_lbl.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.cad_lbl.setToolTip(T("cad_view"))
         self.cad_frames = self._load_cad_frames()
         col.addWidget(self.cad_lbl, 2)
         row.addLayout(col, 2)
         self.fig = Figure(figsize=(6, 6), tight_layout=True)
-        self.axE = self.fig.add_subplot(311)
-        self.axQ = self.fig.add_subplot(312)
-        self.axF = self.fig.add_subplot(313)
+        self.axE, self.axU, self.axQ, self.axF = self.fig.subplots(4, 1)
         self.axE.set_ylabel("EEG [V]")
-        self.axE.set_title("Live EEG signal", fontsize=9)
-        self.axQ.set_ylabel("jaw q [rad]")
-        self.axF.set_ylabel("force [N]")
+        self.axE.set_title("Live signals", fontsize=9)
+        self.axU.set_ylabel("EMG command")
+        self.axQ.set_ylabel("closure [%]")
+        self.axF.set_ylabel("grip force [N]")
         self.axF.set_xlabel("time [s]")
         (self.lE,) = self.axE.plot([], [], lw=.7, color="#111827")
-        (self.lT,) = self.axQ.plot([], [], "k--", lw=.8, label="target")
-        (self.lQ,) = self.axQ.plot([], [], color="#0d9488", label="jaw q")
-        self.hq = self.axQ.axhline(0.55, color="gray", ls=":", lw=.8)
+        (self.lU,) = self.axU.plot([], [], color="#d97706", lw=1.2)
+        self.axU.axhline(EmgController.ON, color="#16a34a", ls=":", lw=.9)
+        self.axU.axhline(EmgController.OFF, color="#dc2626", ls=":", lw=.9)
+        self.axU.set_ylim(-0.05, 1.25)
+        (self.lT,) = self.axQ.plot([], [], "--", lw=.9, color="#94a3b8", label="reference")
+        (self.lQ,) = self.axQ.plot([], [], color="#0d9488", label="closure")
+        self.hq = self.axQ.axhline(100.0, color="gray", ls=":", lw=.8)
         self.axQ.legend(fontsize=7, loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, borderaxespad=0.1, framealpha=0.6)
-        (self.lF,) = self.axF.plot([], [], color="#dc2626")
-        self.hf = self.axF.axhline(7.0, color="gray", ls=":", lw=.8)
-        for a in (self.axE, self.axQ, self.axF):
+        (self.lF,) = self.axF.plot([], [], color="#0d9488")
+        self.hf = self.axF.axhline(7.0, color="#dc2626", ls=":", lw=.8)
+        for a in (self.axE, self.axU, self.axQ, self.axF):
             a.grid(alpha=.3)
         self.fig.patch.set_facecolor(th["plot_bg"])
-        for a in (self.axE, self.axQ, self.axF):
+        for a in (self.axE, self.axU, self.axQ, self.axF):
             a.set_facecolor(th["plot_bg"])
             a.tick_params(colors=th["fg"])
             a.xaxis.label.set_color(th["fg"])
@@ -841,7 +806,7 @@ class MainWindow(QMainWindow):
 
         # ---- right: values
         right = QVBoxLayout()
-        right_w = QWidget(); right_w.setLayout(right); right_w.setFixedWidth(300)
+        right_w = QWidget(); right_w.setLayout(right); right_w.setFixedWidth(364)
         body.addWidget(right_w, 0)
         gg = QGroupBox(T("gauge_force") + " / " + T("gauge_q") + " / " + T("quality"))
         lg = QVBoxLayout(gg)
@@ -849,8 +814,8 @@ class MainWindow(QMainWindow):
         self.bar_f.setRange(0, 1100)
         self.bar_f.setFormat("0 N")
         self.bar_q = QProgressBar()
-        self.bar_q.setRange(0, 1139)
-        self.bar_q.setFormat("0 rad")
+        self.bar_q.setRange(0, 1000)
+        self.bar_q.setFormat("0 %")
         self.lbl_q = QLabel("-")
         self.lbl_q.setAlignment(Qt.AlignCenter)
         for w_ in (self.bar_f, self.bar_q, self.lbl_q):
@@ -864,9 +829,9 @@ class MainWindow(QMainWindow):
         self.table.setFixedWidth(340)
         self.table.setColumnWidth(1, 120)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Fixed)
-        self.rows = ["source", "sampling rate fs [Hz]", "window quality", "probability Relaxed", "probability Focused",
-                     "probability Sleepy", "confidence", "supervisor mode", "target q [rad]", "jaw q [rad]",
-                     "grip force [N]", "motor current [A]", "motor voltage [V]", "sim time [s]"] + ([f"feat: {n}" for n in FEATURE_NAMES] if SET["feats"] else [])
+        self.rows = ["source", "control signal", "sampling rate fs [Hz]", "window quality", "probability Relaxed", "probability Focused",
+                     "probability Sleepy", "confidence", "supervisor mode", "EMG command [0-1]", "reference closure [%]", "closure [%]",
+                     "grip force [N]", "actuator force [N]", "sim time [s]"] + ([f"feat: {n}" for n in FEATURE_NAMES] if SET["feats"] else [])
         self.table.setRowCount(len(self.rows))
         for i, r in enumerate(self.rows):
             self.table.setItem(i, 0, QTableWidgetItem(T("row:" + r) if ("row:" + r) in TXT[SET["lang"]] else r))
@@ -887,14 +852,49 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------ V11 additions
     def _set_gain(self, name, val, lab, nm) -> None:
-        setattr(self.eng.pid, name, val)
-        setattr(self.eng.gains, name, val)
-        lab.setText(f"{nm} = {val:.4f}" if nm == "Kd" else f"{nm} = {val:.3f}")
+        setattr(self.eng.sim.ctrl.pid, name, val)
+        lab.setText(f"{nm} = {val:.2f} V" + {"Kp": "/mm", "Ki": "/(mm s)", "Kd": " s/mm"}[nm])
+
+    def _show_gains(self) -> None:
+        """Move the sliders to the gains in use (after a change of device)."""
+        pid = self.eng.sim.ctrl.pid
+        for (nm, (sl, hi)), val in zip(self.pid_sl.items(), (pid.kp, pid.ki, pid.kd)):
+            sl.blockSignals(True)
+            sl.setValue(int(round(min(1.0, val / hi) * 1000)))
+            sl.blockSignals(False)
+            self._set_gain(nm.lower(), val, self.pid_lbl[nm], nm)
+
+    def _reset_gains(self) -> None:
+        pid = self.eng.sim.ctrl.pid
+        pid.kp, pid.ki, pid.kd = self._pid_default
+        self._show_gains()
+
+    def _control(self) -> str:
+        return SOURCES[max(0, self.cmb_ctl.currentIndex())]
+
+    def _on_control(self) -> None:
+        self.eng.set_control(self._control())
+        use_emg = self._control() != "EEG"
+        for w in (self.sl_emg, self.lbl_emg, self.chk_emg):
+            w.setEnabled(use_emg)
+        if not use_emg:
+            self.sl_emg.setValue(0)
+            self.chk_emg.setChecked(False)
+        elif self.cmb_src.currentIndex() == 1:
+            self.running = True
+        self.lU.set_visible(use_emg)
+
+    def _on_effort(self, v: int) -> None:
+        self.eng.sim.effort = v / 100.0
+        self.lbl_emg.setText(f"{T('effort')}: {v} %")
 
     def _load_cad_frames(self):
         d = HERE / CASES[self.case]["frames"]
         fr = sorted(d.glob("f*.png")) if d.exists() else []
         return [QPixmap(str(p)) for p in fr]
+
+    def _frame_index(self, closure: float) -> int:
+        return int(round(min(max(closure, 0.0), 100.0) / 100.0 * (len(self.cad_frames) - 1)))
 
     def _results_tab(self) -> QWidget:
         w = QWidget()
@@ -909,17 +909,24 @@ class MainWindow(QMainWindow):
                    ("04_Data_and_Signals/01_example_windows_per_state.png", "Signal: example windows per state"),
                    ("04_Data_and_Signals/02_spectrogram_182556.png", "Signal: spectrogram of a recording"),
                    ("04_Data_and_Signals/10_cleaning_study.png", "Signal: data-cleaning study"),
-                   ("02_Control_PID/10_pid_block_diagram.png", "PID: block diagram"),
-                   ("02_Control_PID/12_pid_bode_margins.png", "PID: Bode plot and stability margins"),
-                   ("02_Control_PID/pid_tuning_comparison.png", "PID: tuning comparison"),
-                   ("02_Control_PID/15_pid_robustness.png", "PID: robustness"),
-                   ("03_Safety/safety_scenario.png", "Safety: scenario run"),
-                   ("03_Safety/03_extended_scenarios.png", "Safety: extended scenarios"),
-                   ("06_Kinematics/01_gripper_kinematics.png", "Kinematics: gripper"),
-                   ("06_Kinematics/04_case1_model_curves.png", "Model: gripper model curves"),
-                   ("05_Toolchain/02_simulink_workflow.png", "Toolchain: Simulink workflow"),
-                   ("07_Case2/02_case2_closed_loop.png", "Prosthetic hand: closed loop"),
-                   ("07_Case2/03_multichannel_demo.png", "Prosthetic hand: multichannel EEG demo")]
+                   ("06_EMG/01_emg_signal_chain_case1.png", "EMG: signal chain, exoskeleton user (simulated)"),
+                   ("06_EMG/02_emg_detection_case1.png", "EMG: detection statistics, exoskeleton user (simulated)"),
+                   ("06_EMG/01_emg_signal_chain_case2.png", "EMG: signal chain, residual forearm (simulated)"),
+                   ("06_EMG/02_emg_detection_case2.png", "EMG: detection statistics, residual forearm (simulated)"),
+                   ("02_Control/01_block_diagram.png", "Control: block diagram"),
+                   ("02_Control/02_step_response.png", "Control: step response of the actuators"),
+                   ("02_Control/03_gain_robustness.png", "Control: robustness to gains and load"),
+                   ("03_Safety/01_safety_table.png", "Safety: table of checks"),
+                   ("03_Safety/02_safety_scenarios.png", "Safety: scenarios"),
+                   ("07_Case1_Exoskeleton/01_mechanics.png", "Exoskeleton: mechanics"),
+                   ("07_Case1_Exoskeleton/02_closed_loop_eeg.png", "Exoskeleton: closed loop with EEG"),
+                   ("07_Case1_Exoskeleton/03_closed_loop_emg.png", "Exoskeleton: closed loop with EMG"),
+                   ("07_Case1_Exoskeleton/04_eeg_emg_fusion.png", "Exoskeleton: EEG + EMG with a tired muscle"),
+                   ("08_Case2_Prosthetic_Hand/01_mechanics.png", "Prosthetic hand: mechanics of the linkages"),
+                   ("08_Case2_Prosthetic_Hand/02_closed_loop_eeg.png", "Prosthetic hand: closed loop with EEG"),
+                   ("08_Case2_Prosthetic_Hand/03_closed_loop_emg.png", "Prosthetic hand: closed loop with EMG"),
+                   ("08_Case2_Prosthetic_Hand/04_eeg_emg_fusion.png", "Prosthetic hand: EEG + EMG with a tired muscle"),
+                   ("08_Case2_Prosthetic_Hand/05_multichannel_eeg.png", "Prosthetic hand: multichannel EEG demo (synthetic)")]
         for rel, title in CURATED:
             if (res / rel).exists():
                 self.res_files[title] = res / rel
@@ -942,7 +949,13 @@ class MainWindow(QMainWindow):
 
     def _show_result(self, key) -> None:
         p = self.res_files.get(key)
-        DESC = {"01_Classification": "Classifier: confusion matrices, metrics and feature importance (pseudo-labels).", "02_Control_PID": "PID: tuning, Bode margins, gain map, anti-windup, robustness, closed-loop runs on recordings.", "03_Safety": "Safety verification: the 47 scripted checks and their results.", "04_Data_and_Signals": "Data audit, spectra, front-end simulation and cleaning study.", "05_Toolchain": "Workflow diagrams of MATLAB, Simulink, Simscape and OpenSim.", "06_Kinematics": "Kinematics, statics and the gripper mathematical model.", "07_Case2": "Prosthetic-hand model: tendon statics, closed loop and the multichannel EEG demonstration."}
+        DESC = {"01_Classification": "Classifier: confusion matrices, metrics and feature importance (pseudo-labels).",
+                "02_Control": "Position control: one PID per actuator, tuning, step responses and robustness.",
+                "03_Safety": "Safety verification: scripted checks on both devices and their results.",
+                "04_Data_and_Signals": "Data audit, spectra, front-end simulation and cleaning study.",
+                "06_EMG": "Simulated EMG: sensor chain, calibration and detection statistics. No EMG was recorded in this project.",
+                "07_Case1_Exoskeleton": "Case 1, HERO hand exoskeleton: mechanics and closed-loop runs.",
+                "08_Case2_Prosthetic_Hand": "Case 2, prosthetic hand: linkage mechanics, closed-loop runs and the multichannel EEG demonstration."}
         self.res_cap.setText(DESC.get(self.res_group.get(key, ""), ""))
         if p:
             self.res_lbl.setPixmap(QPixmap(str(p)).scaledToWidth(1100, Qt.SmoothTransformation))
@@ -953,8 +966,16 @@ class MainWindow(QMainWindow):
     def _demo_start(self) -> None:
         self.cmb_src.setCurrentIndex(1)
         self._start()
-        self.demo = [(1, "state", 1), (6, "state", 0), (9, "state", 1), (13, "estop", True), (14.5, "estop", False), (18, "state", 2), (21, "state", 1),
-                     (25, "lost", None), (28, "state", 1), (30, "stop", None)]
+        ctl = self._control()
+        if ctl == "EEG":
+            self.demo = [(1, "state", 1), (6, "state", 0), (9, "state", 1), (13, "estop", True), (14.5, "estop", False), (18, "state", 2), (21, "state", 1),
+                         (25, "lost", None), (28, "state", 1), (30, "stop", None)]
+        elif ctl == "EMG":
+            self.demo = [(1, "effort", 40), (7, "effort", 0), (10, "effort", 90), (14, "estop", True), (15.5, "estop", False), (17, "effort", 0), (20, "effort", 60),
+                         (24, "emg_off", True), (26, "emg_off", False), (30, "effort", 0), (31, "stop", None)]
+        else:                                     # the muscle starts the grasp, EEG keeps it when the muscle gets tired
+            self.demo = [(0.5, "state", 0), (2, "effort", 60), (4, "state", 1), (8, "effort", 40), (11, "effort", 15), (14, "effort", 5), (20, "state", 0),
+                         (24, "effort", 80), (25, "state", 1), (30, "effort", 0), (31, "state", 0), (33, "stop", None)]
         self.demo_i = 0
         self.console.clear()
         self.statusBar().showMessage(T("demo_on"))
@@ -973,6 +994,10 @@ class MainWindow(QMainWindow):
             self._manual(None, True)
         elif kind == "estop":
             self.btn_estop.setChecked(arg)
+        elif kind == "effort":
+            self.sl_emg.setValue(arg)
+        elif kind == "emg_off":
+            self.chk_emg.setChecked(arg)
         elif kind == "stop":
             self.man = None
             self.demo = None
@@ -981,11 +1006,11 @@ class MainWindow(QMainWindow):
         import csv
         out = OUT_BASE / "exports" / time.strftime("run_%Y%m%d_%H%M%S")
         out.mkdir(parents=True, exist_ok=True)
-        h = self.hist
+        h = self.full
         with open(out / "run.csv", "w", newline="") as fh:
             wr = csv.writer(fh)
-            wr.writerow(["t_s", "q_rad", "ref_rad", "target_rad", "force_N", "current_A"])
-            wr.writerows(zip(*[list(h[k]) for k in ("t", "q", "ref", "tgt", "F", "I")]))
+            wr.writerow(["t_s", "closure_percent", "reference_percent", "grip_force_N", "actuator_force_N", "emg_command"])
+            wr.writerows([f"{v:.4f}" for v in row] for row in zip(*[h[k] for k in ("t", "q", "ref", "F", "R", "U")]))
         self.fig.savefig(out / "plots.png", dpi=150)
         (out / "console.txt").write_text(self.console.toPlainText(), encoding="utf-8")
         self.statusBar().showMessage(T("exported", p=out))
@@ -1002,21 +1027,21 @@ class MainWindow(QMainWindow):
         return Path(path)
 
     def _summary_rows(self):
-        h = self.hist; cp = CASES[self.case]
-        q = list(h["q"]); F = list(h["F"]); I = list(h["I"]); t = list(h["t"])
-        return [("Device", CASE_NAMES[self.case]["en"]), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Samples", len(t)),
-                ("Duration [s]", round(t[-1], 2) if t else 0), ("Peak " + cp["qlabel"], round(max(q), 4) if q else 0),
-                ("Peak " + cp["flabel"], round(max(F), 3) if F else 0), ("Peak current [A]", round(max(I), 3) if I else 0),
-                ("Supervisor mode (last)", str(getattr(self.eng, "mode", "")))]
+        h = self.full
+        q, F, R, t = (list(h[k]) for k in ("q", "F", "R", "t"))
+        return [("Device", CASE_NAMES[self.case]["en"]), ("Control signal", self._control()), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Samples", len(t)),
+                ("Duration [s]", round(t[-1] - t[0], 2) if t else 0), ("Peak closure [%]", round(max(q), 1) if q else 0),
+                ("Peak grip force [N]", round(max(F), 3) if F else 0), ("Peak actuator force [N]", round(max(R), 2) if R else 0),
+                ("Supervisor mode (last)", self.eng.mode)]
 
     def _export_xlsx(self, path=None) -> None:
         from openpyxl import Workbook
         from openpyxl.drawing.image import Image as XImage
         p = self._export_paths("xlsx", path)
         if p is None: return
-        h = self.hist; wb = Workbook(); ws = wb.active; ws.title = "Data"
-        ws.append(["t_s", "q_rad", "ref_rad", "target_rad", "force_N", "current_A"])
-        for row in zip(*[list(h[k]) for k in ("t", "q", "ref", "tgt", "F", "I")]): ws.append([float(x) for x in row])
+        h = self.full; wb = Workbook(); ws = wb.active; ws.title = "Data"
+        ws.append(["t_s", "closure_percent", "reference_percent", "grip_force_N", "actuator_force_N", "emg_command"])
+        for row in zip(*[list(h[k]) for k in ("t", "q", "ref", "F", "R", "U")]): ws.append([float(x) for x in row])
         for c in "ABCDEF": ws.column_dimensions[c].width = 14
         sm = wb.create_sheet("Summary")
         for r in self._summary_rows(): sm.append(list(r))
@@ -1046,9 +1071,9 @@ class MainWindow(QMainWindow):
             opt = {k_: b_.isChecked() for k_, b_ in boxes.items()}
         p = self._export_paths("pdf", path)
         if p is None: return
-        cp = CASES[self.case]; h = self.hist; e = self.eng
-        t = np.array(h["t"], float); q = np.array(h["q"], float); F = np.array(h["F"], float); I = np.array(h["I"], float)
-        tg = np.array(h["tgt"], float)
+        cp = CASES[self.case]; h = self.full; e = self.eng
+        t = np.array(h["t"], float); q = np.array(h["q"], float); F = np.array(h["F"], float); R = np.array(h["R"], float)
+        ref = np.array(h["ref"], float); U = np.array(h["U"], float)
         # ---- events parsed from the console (state changes, supervisor modes, E-STOP)
         ev = []
         for ln in self.console.toPlainText().splitlines():
@@ -1063,15 +1088,21 @@ class MainWindow(QMainWindow):
         fg = MFig(figsize=(8.4, 4.0), dpi=130); FigureCanvasAgg(fg)
         ax = fg.subplots(3, 1, sharex=False)
         eeg = np.fromiter(self.eeg, float) if self.eeg else np.array([])
-        if eeg.size: ax[0].plot(np.arange(eeg.size) / e.fs, eeg, lw=.6, color="#111827")
-        ax[0].set_ylabel("EEG [V]"); ax[0].set_title("EEG signal (last %d s shown)" % EEG_SHOW_S, fontsize=8)
+        if self._control() == "EMG" or (not eeg.size and self._control() != "EEG"):
+            if t.size: ax[0].plot(t, U, lw=.8, color="#d97706")
+            ax[0].axhline(EmgController.ON, color="#16a34a", ls=":", lw=.8); ax[0].axhline(EmgController.OFF, color="#dc2626", ls=":", lw=.8)
+            ax[0].set_ylabel("EMG [0-1]"); ax[0].set_title("EMG command (simulated; dotted: close and open thresholds)", fontsize=8)
+        else:
+            if eeg.size: ax[0].plot(np.arange(eeg.size) / e.fs, eeg, lw=.6, color="#111827")
+            ax[0].set_ylabel("EEG [V]"); ax[0].set_title("EEG signal (last %d s shown)" % EEG_SHOW_S, fontsize=8)
         if t.size:
-            ax[1].plot(t, tg, "k--", lw=.8, label="target"); ax[1].plot(t, q, color="#0d9488", label=cp["qlabel"])
-            ax[1].axhline(0.55 if self.case == 1 else max(q.max(), 0.01), color="gray", ls=":", lw=.7)
-            ax[2].plot(t, F, color="#dc2626", label=cp["flabel"]); ax[2].plot(t, I * 10, color="#2563eb", lw=.7, label="current x10 [A]")
+            ax[1].plot(t, ref, "k--", lw=.8, label="reference"); ax[1].plot(t, q, color=cp["color"], label="closure")
+            ax[1].axhline(100, color="gray", ls=":", lw=.7)
+            ax[2].plot(t, F, color="#dc2626", label="grip force [N]"); ax[2].axhline(e.params.N_limit, color="gray", ls=":", lw=.7)
+            if self._control() != "EEG": ax[2].plot(t, U * e.params.N_limit, color="#d97706", lw=.8, label="EMG command (1 = force limit)")
             for tt, nm in st_t:
                 for a_ in ax[1:]: a_.axvline(tt, color="#f59e0b", lw=.6, alpha=.7)
-        ax[1].set_ylabel("position [rad]"); ax[1].legend(fontsize=6, ncol=2, loc="upper right")
+        ax[1].set_ylabel("closure [%]"); ax[1].legend(fontsize=6, ncol=2, loc="upper right")
         ax[2].set_ylabel("force [N]"); ax[2].set_xlabel("time [s]  (orange lines = state changes)"); ax[2].legend(fontsize=6, ncol=2, loc="upper right")
         for a_ in ax: a_.grid(alpha=.3); a_.tick_params(labelsize=7); a_.yaxis.label.set_size(8)
         fg.tight_layout(); png = p.with_suffix(".plots.png"); fg.savefig(png, dpi=130)
@@ -1080,15 +1111,15 @@ class MainWindow(QMainWindow):
         h1 = ParagraphStyle("h1", parent=st["Title"], fontSize=14, leading=17, spaceAfter=2)
         h3 = ParagraphStyle("h3", parent=st["Heading3"], fontSize=9.5, spaceBefore=4, spaceAfter=2)
         src = self.cmb_src.currentText(); rec = self.cmb_rec.currentText() if self.cmb_src.currentIndex() == 0 else "-"
-        info = [("Device", CASE_NAMES[self.case]["en"]), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Data source", src), ("Recording", rec),
+        info = [("Device", CASE_NAMES[self.case]["en"]), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Control signal", self._control()), ("Data source", src), ("Recording", rec),
                 ("Sampling rate fs [Hz]", round(float(e.fs), 1)), ("Samples / duration", f"{t.size} / {round(float(t[-1]), 2) if t.size else 0} s"),
-                ("PID Kp / Ki / Kd", f"{e.gains.kp:.3f} / {e.gains.ki:.3f} / {e.gains.kd:.4f}"), ("Supervisor mode (last)", str(getattr(e, "mode", "")))]
+                ("PID Kp / Ki / Kd", f"{e.sim.ctrl.pid.kp:.2f} / {e.sim.ctrl.pid.ki:.2f} / {e.sim.ctrl.pid.kd:.3f}"), ("Supervisor mode (last)", e.mode)]
         def pk(a): return round(float(a.max()), 4) if a.size else 0
         hold = F > 0.1 * (F.max() if F.size and F.max() > 0 else 1)
-        res = [("Peak " + cp["qlabel"], pk(q)), ("Peak " + cp["flabel"], round(float(F.max()), 3) if F.size else 0),
-               ("Mean force while holding", round(float(F[hold].mean()), 3) if hold.any() else 0), ("Peak motor current [A]", pk(I)),
-               ("Final position [rad]", round(float(q[-1]), 4) if q.size else 0),
-               ("Max tracking error [rad]", round(float(np.abs(tg - q).max()), 4) if q.size else 0),
+        res = [("Peak closure [%]", pk(q)), ("Peak grip force [N]", pk(F)),
+               ("Mean grip force while holding [N]", round(float(F[hold].mean()), 3) if hold.any() else 0), ("Peak actuator force [N]", pk(R)),
+               ("Final closure [%]", round(float(q[-1]), 2) if q.size else 0),
+               ("Mean tracking error [%]", round(float(np.abs(ref - q).mean()), 2) if q.size else 0),
                ("State changes", len(st_t)), ("Time per state [s]", ", ".join(f"{k} {v:.1f}" for k, v in dur.items()) or "-")]
         def mk(rows, w):
             tb = Table([[Paragraph(str(a), sm), Paragraph(str(b), sm)] for a, b in rows], colWidths=w)
@@ -1120,14 +1151,19 @@ class MainWindow(QMainWindow):
         cad2 = None
         if opt["cad"] and getattr(self, "cad_frames", None):
             try:
-                k = int(round(max(0.0, min(cp["frame_max"], float(q.max()) if q.size else 0.0)) / cp["frame_max"] * (len(self.cad_frames) - 1)))
+                k = self._frame_index(float(q.max()) if q.size else 0.0)
                 cad = p.with_suffix(".cad.png"); self.cad_frames[k].save(str(cad))
                 cad2 = p.with_suffix(".cad0.png"); self.cad_frames[0].save(str(cad2))
-                w0, h0 = self.cad_frames[k].width(), self.cad_frames[k].height()
-                cw = 200; chh = cw * h0 / max(1, w0)
+                from PIL import Image as PImage, ImageChops
+                ims = [PImage.open(c_).convert("RGB") for c_ in (cad2, cad)]        # same crop for both views, without the white margin
+                bb = [ImageChops.difference(m_, PImage.new("RGB", m_.size, "white")).point(lambda v: 255 * (v > 12)).getbbox() or (0, 0, *m_.size) for m_ in ims]
+                bb = (min(b[0] for b in bb), min(b[1] for b in bb), max(b[2] for b in bb), max(b[3] for b in bb))
+                for m_, c_ in zip(ims, (cad2, cad)): m_.crop(bb).save(c_)
+                w0, h0 = bb[2] - bb[0], bb[3] - bb[1]
+                chh = min(130, 240 * h0 / max(1, w0)); cw = chh * w0 / max(1, h0)
                 ct = Table([[RImage(str(cad2), width=cw, height=chh), RImage(str(cad), width=cw, height=chh)],
-                            [Paragraph("Open (q = 0)", ParagraphStyle("cc", parent=sm, alignment=1)),
-                             Paragraph("At the peak of this run (q = %.3f rad)" % (float(q.max()) if q.size else 0.0), ParagraphStyle("cc2", parent=sm, alignment=1))]],
+                            [Paragraph("Open", ParagraphStyle("cc", parent=sm, alignment=1)),
+                             Paragraph("At the peak of this run (closure %.0f %%)" % (float(q.max()) if q.size else 0.0), ParagraphStyle("cc2", parent=sm, alignment=1))]],
                            colWidths=[262, 262])
                 ct.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
                 el += [Paragraph("3. CAD result view", h3), ct]
@@ -1174,10 +1210,13 @@ class MainWindow(QMainWindow):
             self.src_serial = None
         self.eng.reset(37.0)
         self.eeg.clear()
-        for d in self.hist.values():
+        for d in (*self.hist.values(), *self.full.values()):
             d.clear()
         self.rec, self.rec_i = None, 0
         self.man = None
+        self.demo = None
+        self.sl_emg.setValue(0)
+        self.chk_emg.setChecked(False)
         self.btn_estop.setChecked(False)
         self.statusBar().showMessage(T("ready"))
 
@@ -1218,15 +1257,16 @@ class MainWindow(QMainWindow):
         if self.cmb_src.currentIndex() != 1:
             return
         self.running = True
-        self.man = (state, lost)          # re-sent every second, like the real estimator (else the watchdog opens the gripper)
+        self.man = (state, lost)          # re-sent every second, like the real estimator (else the watchdog opens the hand)
         self._man_t = self.eng.t
         self.eng.manual(state, lost)
 
     # ------------------------------------------------------------------ main tick
     def _log(self, e: Engine) -> None:
         h = self.hist
-        for k, v in (("t", e.t), ("q", e.plant.q), ("ref", e.ref), ("tgt", e.tgt), ("F", e.plant.force), ("I", e.plant.i)):
+        for k, v in (("t", e.t), ("q", e.closure), ("ref", e.reference), ("F", e.grip), ("R", e.rod_force), ("U", e.emg_u)):
             h[k].append(v)
+            self.full[k].append(v)
         while h["t"] and h["t"][0] < e.t - SET["hist"]:
             for d in h.values():
                 d.popleft()
@@ -1264,8 +1304,6 @@ class MainWindow(QMainWindow):
                         self.statusBar().showMessage(T("live_n", n=len(chunk)))
             self._demo_step()
             e.advance(TICK_MS / 1000.0 * speed, self._log)
-        self.view.q, self.view.force = e.plant.q, e.plant.force
-        self.view.update()
         self._update_values()
         self.tick_n += 1
         if self.tick_n % PLOT_EVERY == 0:
@@ -1276,7 +1314,7 @@ class MainWindow(QMainWindow):
         d = e.last
         st = d.state if d is not None else None
         name = STATE_NAMES.get(st, "-")
-        self.badge.set_state(name, STATE_COLORS.get(st, "#6b7280"), e.sup.mode)
+        self.badge.set_state(name, STATE_COLORS.get(st, "#6b7280"), e.mode)
         pr = d.proba if d is not None else {}
         vals = {
             "source": self.cmb_src.currentText(), "sampling rate fs [Hz]": f"{e.fs:.1f}",
@@ -1284,9 +1322,10 @@ class MainWindow(QMainWindow):
             "probability Relaxed": f"{pr.get(0, float('nan')):.2f}" if pr else "-",
             "probability Focused": f"{pr.get(1, float('nan')):.2f}" if pr else "-",
             "probability Sleepy": f"{pr.get(2, float('nan')):.2f}" if pr else "-",
-            "confidence": f"{d.confidence:.2f}" if d is not None else "-", "supervisor mode": e.sup.mode,
-            "target q [rad]": f"{e.tgt:.3f}", "jaw q [rad]": f"{e.plant.q:.3f}", "grip force [N]": f"{e.plant.force:.2f}",
-            "motor current [A]": f"{e.plant.i:+.3f}", "motor voltage [V]": f"{e.V:+.2f}", "sim time [s]": f"{e.t:.1f}",
+            "confidence": f"{d.confidence:.2f}" if d is not None else "-", "supervisor mode": e.mode,
+            "control signal": T("ctl_" + e.control), "EMG command [0-1]": f"{e.emg_u:.2f}" if e.control != "EEG" else "-",
+            "reference closure [%]": f"{e.reference:.0f}", "closure [%]": f"{e.closure:.0f}", "grip force [N]": f"{e.grip:.2f}",
+            "actuator force [N]": f"{e.rod_force:.1f}", "sim time [s]": f"{e.t:.1f}",
         }
         f = e.last_feats or {}
         for n in (FEATURE_NAMES if SET["feats"] else []):
@@ -1294,15 +1333,15 @@ class MainWindow(QMainWindow):
         for i, r in enumerate(self.rows):
             self.table.item(i, 1).setText(vals[r])
         cp = e.cp
-        self.bar_f.setFormat(cp["fmt_f"].format(f=e.plant.force))
-        self.bar_q.setFormat(cp["fmt_q"].format(q=(e.plant.q if self.case == 1 else 100.0 * e.plant.q / cp["qfull"])))
-        self.bar_f.setValue(int(max(0.0, min(cp["fax"], e.plant.force)) * 100))
-        self.bar_q.setValue(int(max(0.0, min(cp["qmax"], e.plant.q)) * 1000))
+        self.bar_f.setFormat(f"{e.grip:.1f} N")
+        self.bar_q.setFormat(f"{T('gauge_q')} {min(100.0, max(0.0, e.closure)):.0f} %")
+        self.bar_f.setValue(int(max(0.0, min(cp["fax"], e.grip)) * 100))
+        self.bar_q.setValue(int(max(0.0, min(100.0, e.closure)) * 10))
         qual = d.quality if d is not None else "-"
         qcol = {"ok": "#16a34a", "-": "#6b7280"}.get(qual, "#dc2626")
         self.lbl_q.setText(f"{T('quality')}: {qual}")
         self.lbl_q.setStyleSheet(f"background:{qcol}; color:white; font-weight:700; padding:4px; border-radius:4px;")
-        cur = (name, e.sup.mode, qual)
+        cur = (name, e.mode, qual)
         if cur != self._prev:
             if cur[0] != self._prev[0]:
                 self._console_add(f"EEG state: {cur[0]}")
@@ -1312,8 +1351,7 @@ class MainWindow(QMainWindow):
                 self._console_add(f"window quality: {qual}")
             self._prev = cur
         if self.cad_frames:
-            k = int(round(max(0.0, min(cp["frame_max"], e.plant.q)) / cp["frame_max"] * (len(self.cad_frames) - 1)))
-            pm = self.cad_frames[k]
+            pm = self.cad_frames[self._frame_index(e.closure)]
             self.cad_lbl.setPixmap(pm.scaled(self.cad_lbl.width(), self.cad_lbl.height(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def _update_plots(self) -> None:
@@ -1328,12 +1366,13 @@ class MainWindow(QMainWindow):
             self.axE.set_ylim(lo - pad, hi + pad)
         if h["t"]:
             t = np.fromiter(h["t"], float)
-            self.lT.set_data(t, np.fromiter(h["tgt"], float))
+            self.lU.set_data(t, np.fromiter(h["U"], float))
+            self.lT.set_data(t, np.fromiter(h["ref"], float))
             self.lQ.set_data(t, np.fromiter(h["q"], float))
             self.lF.set_data(t, np.fromiter(h["F"], float))
-            for a in (self.axQ, self.axF):
+            for a in (self.axU, self.axQ, self.axF):
                 a.set_xlim(max(0.0, t[-1] - SET["hist"]), max(SET["hist"], t[-1]))
-            self.axQ.set_ylim(-0.05 * e.cp["qax"], e.cp["qax"])
+            self.axQ.set_ylim(-0.05 * CLOSURE_MAX, CLOSURE_MAX)
             self.axF.set_ylim(-0.03 * e.cp["fax"], e.cp["fax"])
         self.canvas.draw_idle()
 

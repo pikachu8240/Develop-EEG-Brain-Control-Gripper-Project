@@ -1,5 +1,5 @@
-APPLICATION  -  EEG-Controlled Assistive Gripper and Prosthetic Hand
-=====================================================================
+APPLICATION  -  EEG and EMG Controlled Hand Exoskeleton and Prosthetic Hand
+===========================================================================
 
 Application.exe is the complete program as ONE file. Double-click it.
 Nothing else has to be installed (no Python, no libraries). Windows 64 bit.
@@ -21,12 +21,13 @@ then "Run anyway".
 What it does
 ------------
   - Welcome page with the university and faculty logos, then two buttons:
-    Case 1 (assistive gripper) and Case 2 (prosthetic hand, concept).
+    Case 1 (hand exoskeleton) and Case 2 (prosthetic hand).
+  - Three control modes: EEG, EMG (simulated, muscle slider) or EEG + EMG.
   - Demo mode runs a complete grasp scenario without any hardware.
   - Replay mode runs the real recorded EEG files that are packed inside.
   - Export buttons write CSV, Excel and a one-page PDF report to
     Documents\EEG_Hand_System\exports.
-  - E-STOP button, PID sliders, language (English / Arabic), theme and font size.
+  - E-STOP button, "signal lost" and "electrode off" switches, PID sliders, language (English / Arabic), theme and font size.
 
 The program is a simulation tool. It is not a medical device.
 
@@ -38,5 +39,5 @@ Run from source instead (needs Python 3.10 or newer)
 
 Build the .exe yourself
 -----------------------
-  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v3.0.0 and
+  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v4.0.0 and
   GitHub builds it automatically, see .github\workflows\build-windows-exe.yml).

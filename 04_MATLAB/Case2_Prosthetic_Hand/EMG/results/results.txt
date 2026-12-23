@@ -1,0 +1,12 @@
+CASE 2 PROSTHETIC HAND - EMG (SIMULATED SIGNAL)
+Calibration: rest 0.059 V, maximum contraction 2.02 V, ENV gain 6000
+Smallest contraction detected in at least 95 % of the trials: 25 % of maximum (decision delay 578 ms)
+False closing at rest: 0 % of 200 trials
+Short twitch: ignored.  Cable movement: ignored.
+Closing commands: 3, time holding the object: 19.5 s
+Close command to contact of the four fingers: 0.59 s
+Fingertip force: mean while holding 4.36 N, peak 7.70 N (limit 7.0 N)
+Peak actuator force: 44.5 N, position error RMS in free motion: 0.33 mm
+Safety test: watchdog opens 2.51 s after the cable is cut; object released 0.28 s after E-STOP; peak force 7.73 N
+Fatigue test (20 s hold): EMG alone holds 12.4 s, EMG + EEG holds 22.6 s
+Everything in this folder is simulated: EMG, sensor, actuators, hand and contact.

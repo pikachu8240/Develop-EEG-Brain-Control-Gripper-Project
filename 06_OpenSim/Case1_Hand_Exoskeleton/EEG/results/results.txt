@@ -1,0 +1,8 @@
+CASE 1 HAND EXOSKELETON - EEG - OPENSIM 4.6-2026-06-22-85aaf64
+Relaxed hand: actuator force to close at most 0.0 N, to open at most 9.0 N (index + little)
+Muscle tone 5 %: close 0.8 N, open 17.4 N
+Muscle tone 10 %: close 4.5 N, open 29.1 N
+Muscle tone 20 %: close 11.8 N, open 57.4 N
+Within the HERO limit of 81.9 N: relaxed, tone 5 %, tone 10 %, tone 20 %
+Fibre length during closing: flexor 0.62-1.15, extensor 0.84-0.98 of optimal
+Real: the EEG recording behind the motion. Simulated: exoskeleton, hand and muscles (simplified planar model).

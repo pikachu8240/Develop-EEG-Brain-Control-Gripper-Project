@@ -10,8 +10,8 @@ Papers kept with the project for background and comparison.
 
 | Aspect | Torad et al. (2024) | This project |
 |---|---|---|
-| Target device | 12-DOF humanoid arm (7 arm + 5 finger DOF) | Two-jaw assistive gripper (Case 1) and tendon-driven prosthetic hand (Case 2) |
+| Target device | 12-DOF humanoid arm (7 arm + 5 finger DOF) | Hand exoskeleton for a weak hand (Case 1, HERO design) and prosthetic hand (Case 2) |
 | EEG acquisition | Commercial-style dry-electrode helmet | Own single-channel chain: AD620, TL072, ADS1115, Arduino |
-| Processing | ESP32 to Raspberry Pi, machine learning | Python pipeline, Random Forest, safety supervisor, PID |
+| Processing | ESP32 to Raspberry Pi, machine learning | Python and MATLAB: Random Forest or nearest centroid, simulated EMG channel, safety supervisor, PID |
 | Evidence | Preliminary results and budget table | Safety checks, PID analysis, OpenSim muscle-force estimates |
 | Overlap | EEG to controller to actuators, 3D-printed PLA parts, SolidWorks design, kinematics | Same overall idea at smaller scope |

@@ -1,0 +1,6 @@
+CASE 2 PROSTHETIC HAND - EMG - OPENSIM 4.6-2026-06-22-85aaf64
+Residual finger flexor at full effort: 392 N, fibre shortening 4.9 mm (elbow 70 deg)
+At the EMG threshold (20 % activation): 80 N
+Active force is highest when the muscle is fixed at 1.0 x its optimal length; at 0.6 x it keeps 34 %
+Elbow from 10 to 120 deg changes the resting fibre length by 12.6 mm: calibrate the EMG with the elbow bent and check it with the elbow straight
+Everything in this folder is simulated (EMG, residual muscles and hand). Residual muscle paths and forces are assumptions.

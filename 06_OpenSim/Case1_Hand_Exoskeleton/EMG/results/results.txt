@@ -1,0 +1,6 @@
+CASE 1 HAND EXOSKELETON - EMG - OPENSIM 4.6-2026-06-22-85aaf64
+Index fingertip force at full effort, finger on the cup: healthy 9.1 N, weak hand 1.8 N
+Weak hand at the EMG threshold (20 % activation): 0.48 N alone, up to 3.0 N with the exoskeleton
+During holding the muscle gives 34 % of the fingertip force and the exoskeleton 66 %
+Assumed remaining strength: 20 % of a healthy hand
+Everything in this folder is simulated (EMG, exoskeleton, hand and muscles; simplified planar model).

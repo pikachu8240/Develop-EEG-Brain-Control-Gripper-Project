@@ -62,15 +62,14 @@ def test_pid_output_is_saturated():
     assert abs(u) <= 0.6 + 1e-9
 
 
-def test_pid_integral_removes_offset_inside_integral_zone():
-    # The integrator only works inside i_zone (0.10 rad), so use a small setpoint.
-    # Proportional-only control would leave an offset of r*kp/(1+kp); the integral removes it.
+def test_pid_integral_removes_offset():
+    # Proportional-only control of this plant leaves an offset of r/(1+kp); the integral part removes it.
     pid = PID(kp=2.0, ki=1.0, kd=0.0, dt=0.01, u_max=10.0)
     y = 0.0
     for _ in range(4000):
-        u = pid.update(r=0.05, y=y)
+        u = pid.update(r=0.5, y=y)
         y += 0.01 * (u - y)          # simple first-order plant
-    assert abs(0.05 - y) < 0.005
+    assert abs(0.5 - y) < 0.005
 
 
 def test_step_metrics_on_ideal_step_has_no_overshoot():

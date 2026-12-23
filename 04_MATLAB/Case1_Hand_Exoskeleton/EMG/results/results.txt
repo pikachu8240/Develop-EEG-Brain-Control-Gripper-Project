@@ -1,0 +1,12 @@
+CASE 1 HAND EXOSKELETON - EMG (SIMULATED SIGNAL)
+Calibration: rest 0.119 V, maximum contraction 2.02 V, ENV gain 12000
+Smallest contraction detected in at least 95 % of the trials: 30 % of maximum (decision delay 424 ms)
+False closing at rest: 0 % of 200 trials
+Short twitch: ignored.  Cable movement: ignored.
+Closing commands: 3, time holding the object: 12.2 s
+Close command to contact of the four fingers: 4.01 s
+Fingertip force: mean while holding 1.55 N, peak 2.94 N (limit 3.0 N)
+Peak actuator force: 78.4 N, position error RMS in free motion: 1.47 mm
+Safety test: watchdog opens 2.51 s after the cable is cut; object released 1.72 s after E-STOP; peak force 2.94 N
+Fatigue test (20 s hold): EMG alone holds 9.4 s, EMG + EEG holds 20.2 s
+Everything in this folder is simulated: EMG, sensor, actuators, hand and contact.

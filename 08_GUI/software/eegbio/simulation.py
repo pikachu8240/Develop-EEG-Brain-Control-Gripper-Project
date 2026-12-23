@@ -1,90 +1,87 @@
-"""Closed-loop simulation: EEG decisions -> supervisor -> shaper -> PID -> driver -> gripper."""
+"""Closed-loop simulation: EEG decisions and/or muscle effort -> supervisor -> PID -> actuators -> hand and object."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .actuator import GripperParams, GripperPlant
-from .controller import PID, SetpointShaper, Supervisor, SupervisorCfg
+from .actuator import HandPlant
+from .controller import HandController, Supervisor
+from .emg import FC, EmgController
+from .hands import HandParams
 
-DT = 1e-3          # control period 1 kHz
-LOG_EVERY = 10     # log at 100 Hz
-
-
-@dataclass
-class Gains:
-    kp: float
-    ki: float
-    kd: float
-
-    def as_dict(self) -> Dict[str, float]:
-        return {"kp": self.kp, "ki": self.ki, "kd": self.kd}
+DT = 0.005          # control period [s]
+LOG_EVERY = 4       # log at 50 Hz
 
 
-def simulate(decisions: Sequence, t_end: float, gains: Gains, params: GripperParams | None = None,
-             object_present: bool = True, shaper: bool = True, sup_cfg: SupervisorCfg | None = None,
-             estop_at: Optional[Iterable[tuple]] = None) -> Dict[str, np.ndarray]:
-    """`decisions`: time-ordered `Decision`s (any object with .t .state .signal_lost).
-    `estop_at`: iterable of (t_press, t_release)."""
-    p = params or GripperParams()
-    plant = GripperPlant(p, object_present=object_present)
-    pid = PID(gains.kp, gains.ki, gains.kd, DT, p.V_max)
-    shp = SetpointShaper(DT) if shaper else None
-    sup = Supervisor(sup_cfg)
-    estops = list(estop_at or [])
-    modes: List[str] = []
-    log = {k: [] for k in ("t", "target", "ref", "q", "i", "V", "force", "state")}
-    di, nd = 0, len(decisions)
-    n = int(round(t_end / DT))
-    cur_state = np.nan
-    prev_tgt = sup.target
-    for k in range(n):
-        t = k * DT
+class HandSimulator:
+    """One device with its supervisor. Used by the application (live) and by `simulate` (batch)."""
+
+    def __init__(self, params: HandParams, source: str = "EEG", object_present: bool = True):
+        self.p = params
+        self.plant = HandPlant(params, object_present)
+        self.ctrl = HandController(params, DT)
+        self.sup = Supervisor(source, params.watchdog_s)
+        self.emg = EmgController()
+        self.effort = 0.0                 # muscle effort of the user, 0..1
+        self.emg_lost = False
+        self.emg_connected = True
+        self.t = 0.0
+        self.k = 0
+        self.V = np.zeros(len(params.stroke))
+        self._emg_every = int(round(1.0 / (FC * DT)))
+
+    def step(self, decision=None) -> None:
+        if decision is not None:
+            self.sup.eeg_decision(self.t, decision)
+        if self.k % self._emg_every == 0 and self.emg_connected:
+            self.sup.emg_sample(self.t, self.emg.update(self.effort, self.emg_lost))
+        self.cmd = self.sup.update(self.t)
+        self.V = self.ctrl.update(self.cmd, self.plant.measure(), self.plant.tip_force)
+        if self.ctrl.limiting and self.cmd.mode == "GRASP":
+            self.sup.mode = "GRASP-FORCE-LIMIT"
+        self.plant.advance(self.V, DT)
+        self.k += 1
+        self.t = self.k * DT
+
+
+def simulate(params: HandParams, t_end: float, decisions: Sequence = (), effort: Optional[Callable[[float], float]] = None, source: str = "EEG",
+             object_present: bool = True, estop: Sequence[Tuple[float, float]] = (), emg_lost: Sequence[Tuple[float, float]] = (),
+             emg_cut: Sequence[Tuple[float, float]] = ()) -> Dict[str, np.ndarray]:
+    """`decisions`: time-ordered EEG decisions (objects with .t .state .signal_lost). `effort`: muscle effort 0..1 as a function of time.
+    `estop`, `emg_lost`, `emg_cut`: lists of (start, end) in seconds."""
+    sim = HandSimulator(params, source, object_present)
+    inside = lambda spans, t: any(a <= t < b for a, b in spans)            # noqa: E731
+    log: Dict[str, List] = {k: [] for k in ("t", "s", "ref", "V", "tip_force", "rod_force", "closure", "grip", "envelope", "u")}
+    modes, i = [], 0
+    for _ in range(int(round(t_end / DT))):
         new = None
-        while di < nd and decisions[di].t <= t:
-            new = decisions[di]
-            if new.state is not None:
-                cur_state = new.state
-            di += 1
-        sup.estop = any(a <= t < b for a, b in estops)
-        tgt = sup.update(t, new, plant.force, DT)
-        if abs(tgt - prev_tgt) > 0.05:   # new command: drop the integrator (it holds the OLD grip torque)
-            pid.I = 0.0
-        prev_tgt = tgt
-        ref = shp.update(tgt) if shp else tgt
-        V = pid.update(ref, plant.measure_q(), sat_hint=abs(plant.i) >= 0.95 * p.I_max)
-        plant.advance(V, DT)
-        if k % LOG_EVERY == 0:
-            for key, val in zip(log, (t, tgt, ref, plant.q, plant.i, V, plant.force, cur_state)):
+        while i < len(decisions) and decisions[i].t <= sim.t:
+            new, i = decisions[i], i + 1
+        sim.sup.estop = inside(estop, sim.t)
+        sim.emg_lost, sim.emg_connected = inside(emg_lost, sim.t), not inside(emg_cut, sim.t)
+        sim.effort = effort(sim.t) if effort else 0.0
+        sim.step(new)
+        if sim.k % LOG_EVERY == 0:
+            pl = sim.plant
+            for key, val in zip(log, (sim.t, pl.s.copy(), sim.ctrl.ref.copy(), sim.V.copy(), pl.tip_force.copy(), pl.rod_force.copy(), pl.closure, pl.grip,
+                                      sim.emg.envelope, sim.sup.emg.u)):
                 log[key].append(val)
-            modes.append(sup.mode)
+            modes.append(sim.sup.mode)
     out = {k: np.asarray(v, float) for k, v in log.items()}
     out["mode"] = np.asarray(modes)
     return out
 
 
 def step_metrics(t: np.ndarray, y: np.ndarray, r: float, y0: float = 0.0) -> Dict[str, float]:
-    """Classical step-response figures. y/r in rad."""
+    """Rise time, overshoot, settling time and steady-state error of a step response (y and r in the same unit)."""
     amp = r - y0
+
     def first_cross(frac):
         idx = np.where((y - y0) >= frac * amp)[0]
         return t[idx[0]] if idx.size else float("nan")
-    tr = first_cross(0.9) - first_cross(0.1)
     overshoot = max(0.0, (y.max() - r) / amp * 100)
-    band = 0.02 * abs(amp)
-    out_of_band = np.where(np.abs(y - r) > band)[0]
-    ts = t[out_of_band[-1]] if out_of_band.size else 0.0
-    return {"rise_time_s": float(tr), "overshoot_pct": float(overshoot), "settling_2pct_s": float(ts),
-            "steady_state_error_rad": float(abs(r - y[-int(0.1 * len(y)):].mean()))}
-
-
-def load_gains() -> "Gains":
-    """Gains selected by tune_pid.py (10_Mechatronics_Simulation/pid_gains.json); safe default otherwise."""
-    import json
-    from .config import SIM_DIR
-    f = SIM_DIR / "pid_gains.json"
-    if f.exists():
-        return Gains(**json.loads(f.read_text())["selected_gains"])
-    return Gains(10.7, 0.5, 0.05)
+    out_of_band = np.where(np.abs(y - r) > 0.02 * abs(amp))[0]
+    return {"rise_time_s": float(first_cross(0.9) - first_cross(0.1)), "overshoot_pct": float(overshoot),
+            "settling_2pct_s": float(t[out_of_band[-1]]) if out_of_band.size else 0.0,
+            "steady_state_error": float(abs(r - y[-max(1, int(0.1 * len(y))):].mean()))}

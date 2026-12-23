@@ -1,0 +1,17 @@
+[    0.2 s] EEG state: -
+[    0.2 s] supervisor mode: init
+[    2.6 s] supervisor mode: WATCHDOG
+[    3.2 s] supervisor mode: init
+[    3.2 s] window quality: ok
+[    7.0 s] EEG state: Focused
+[    7.0 s] supervisor mode: GRASP
+[   12.0 s] supervisor mode: GRASP-FORCE-LIMIT
+[   50.8 s] EEG state: Relaxed
+[   50.8 s] supervisor mode: OPEN
+[   54.8 s] EEG state: Focused
+[   54.8 s] supervisor mode: GRASP
+[   59.8 s] supervisor mode: GRASP-FORCE-LIMIT
+[   65.8 s] EEG state: Relaxed
+[   65.8 s] supervisor mode: OPEN
+[   69.8 s] EEG state: Focused
+[   69.8 s] supervisor mode: GRASP
