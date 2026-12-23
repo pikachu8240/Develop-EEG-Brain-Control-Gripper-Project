@@ -2271,6 +2271,56 @@ def _install_crash_logging() -> None:
     sys.excepthook = hook
 
 
+def self_test(app, w, out: Path) -> int:
+    """Operate the real window without a user: both demos, one recording, E-STOP, presentation mode, all exports.
+    Writes result.txt (and the exported files) to `out`. Returns 0 if every step worked."""
+    import traceback
+    out.mkdir(parents=True, exist_ok=True)
+    lines, code = [], 0
+
+    def play(seconds: float) -> None:
+        for _ in range(int(seconds * 1000 / TICK_MS)):
+            w._tick()
+            app.processEvents()
+
+    try:
+        w.timer.stop()
+        for case in (1, 2):
+            w._go_demo(case)
+            play(12)
+            lines.append(f"case {case} demo: closure {w.eng.closing:.0f} %, pressure {w.eng.pressure:.0f} %, mode {w.eng.mode}")
+            if w.eng.closing < 100:
+                raise RuntimeError("the hand did not reach the object")
+            w.grab().save(str(out / f"case{case}.png"))
+            w._export_pdf(out / f"case{case}.pdf")
+            w._export_xlsx(out / f"case{case}.xlsx")
+        w._toggle_present()
+        play(1)
+        w.grab().save(str(out / "presentation.png"))
+        w._toggle_present()
+        w._set_estop(True)
+        play(2)
+        lines.append(f"E-STOP: mode {w.eng.mode}, force {w.eng.pressure:.0f} %")
+        if w.eng.mode != "E-STOP" or w.eng.pressure > 0:
+            raise RuntimeError("the E-STOP did not open the hand")
+        w._set_estop(False)
+        w._go_gui(1)
+        w.cmb_ctl.setCurrentIndex(SOURCES.index("EEG"))
+        w.cmb_src.setCurrentIndex(0)
+        w._start()
+        play(8)
+        lines.append(f"recording: {w.eng.t:.1f} s replayed, EEG state {w.full['state'][-1]}")
+        missing = [n for n in ("case1.pdf", "case1.xlsx", "case2.pdf", "case2.xlsx", "presentation.png") if not (out / n).is_file()]
+        if missing:
+            raise RuntimeError("files not written: " + ", ".join(missing))
+        lines.append("SELF-TEST PASSED")
+    except Exception:
+        lines += [traceback.format_exc(), "SELF-TEST FAILED"]
+        code = 1
+    (out / "result.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return code
+
+
 def main() -> None:
     app = QApplication(sys.argv)
     _install_crash_logging()
@@ -2278,6 +2328,11 @@ def main() -> None:
     apply_theme(app)
     w = MainWindow()
     w.show()
+    if "--self-test" in sys.argv[1:]:                   # used after the .exe was built: Application.exe --self-test FOLDER
+        rest = sys.argv[sys.argv.index("--self-test") + 1:]
+        code = self_test(app, w, Path(rest[0] if rest else "self_test"))
+        w.close()
+        sys.exit(code)
     sys.exit(app.exec_())
 
 

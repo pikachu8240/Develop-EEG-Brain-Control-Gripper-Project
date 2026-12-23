@@ -33,6 +33,20 @@ jobs:
       - name: Build the program
         run: python 08_GUI/build_exe.py
 
+      - name: Start the program and operate it
+        shell: pwsh
+        run: |
+          $p = Start-Process 08_GUI/dist/Application.exe -ArgumentList '--self-test', "$pwd\self_test" -PassThru
+          if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "The program did not finish" }
+          Get-Content self_test/result.txt
+          if ($p.ExitCode -ne 0) { throw "Exit code $($p.ExitCode)" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test
+          path: self_test
+
       - uses: actions/upload-artifact@v4
         with:
           name: Application
