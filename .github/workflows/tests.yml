@@ -7,7 +7,11 @@ on:
 
 jobs:
   unit-tests:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,5 +26,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          ldd "$(python -c 'import PyQt5, os; print(os.path.dirname(PyQt5.__file__))')/Qt5/plugins/platforms/libqoffscreen.so" | grep "not found" || true
-          python -X faulthandler -m pytest tests -q -s
+          python -X faulthandler -c "from PyQt5.QtWidgets import QApplication as Q; a=Q(['x']); print('ONE ok', flush=True)" || true
+          python -X faulthandler -c "from PyQt5.QtWidgets import QApplication as Q; a=Q([]); print('EMPTY ok', flush=True)" || true
+          env -u LD_LIBRARY_PATH QT_DEBUG_PLUGINS=1 python -X faulthandler -c "from PyQt5.QtWidgets import QApplication as Q; a=Q(['x']); print('NOLD ok', flush=True)" || true
+          python -X faulthandler -m pytest tests -q

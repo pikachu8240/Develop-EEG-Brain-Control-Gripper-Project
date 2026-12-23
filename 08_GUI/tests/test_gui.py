@@ -17,7 +17,7 @@ from PyQt5.QtTest import QTest  # noqa: E402
 
 @pytest.fixture(scope="module")
 def app():
-    a = A.QApplication.instance() or A.QApplication([])
+    a = A.QApplication.instance() or A.QApplication(sys.argv[:1])
     A.apply_theme(a)
     return a
 
