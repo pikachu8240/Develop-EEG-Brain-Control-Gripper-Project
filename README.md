@@ -305,6 +305,8 @@ The device is **HERO** (*Hand Exoskeleton for Rehabilitation Objectives*) by Ara
 
 > **Licence of the CAD files:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0), [Thingiverse thing 4819739](https://www.thingiverse.com/thing:4819739). They are not covered by the MIT licence of this repository.
 
+The CAD files are available at the link above and will be added to this repository; for now the folder holds the pictures and the licence note.
+
 | Property | Value (published by the authors) |
 |---|---|
 | Glove | PLA parts printed on two layers of tulle fabric, about 102 g on the hand |
@@ -521,6 +523,7 @@ Click a picture to open the video. The devices in the videos are simulations.
 |---|---|---|
 | <a href="14_Videos/01_Analog_Frontend_Simulation.mp4"><img src="docs/images/video_thumbs/01_Analog_Frontend_Simulation.jpg" width="300" alt="EEG front end"></a> | [EEG front end](14_Videos/01_Analog_Frontend_Simulation.mp4) | Signals at the stages of the analog front end (simulation) |
 | <a href="14_Videos/02_Case1_EEG_Control.mp4"><img src="docs/images/video_thumbs/02_Case1_EEG_Control.jpg" width="300" alt="Case 1, EEG"></a> | [Case 1, EEG](14_Videos/02_Case1_EEG_Control.mp4) | The exoskeleton follows a real EEG recording |
+| <a href="14_Videos/03_Case1_EMG_Control.mp4"><img src="docs/images/video_thumbs/03_Case1_EMG_Control.jpg" width="300" alt="Case 1, EMG"></a> | [Case 1, EMG](14_Videos/03_Case1_EMG_Control.mp4) | The exoskeleton follows simulated muscle contractions |
 | <a href="14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4"><img src="docs/images/video_thumbs/05_Case2_CAD_Prosthetic_Hand.jpg" width="300" alt="Case 2, CAD"></a> | [Case 2, CAD](14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4) | Turntable, mechanism, exploded view |
 | <a href="14_Videos/06_Case2_EEG_Control.mp4"><img src="docs/images/video_thumbs/06_Case2_EEG_Control.jpg" width="300" alt="Case 2, EEG"></a> | [Case 2, EEG](14_Videos/06_Case2_EEG_Control.mp4) | The prosthetic hand follows a real EEG recording |
 | <a href="14_Videos/07_Case2_EMG_Control.mp4"><img src="docs/images/video_thumbs/07_Case2_EMG_Control.jpg" width="300" alt="Case 2, EMG"></a> | [Case 2, EMG](14_Videos/07_Case2_EMG_Control.mp4) | The prosthetic hand follows simulated muscle contractions |

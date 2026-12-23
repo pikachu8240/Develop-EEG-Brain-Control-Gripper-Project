@@ -21,7 +21,7 @@ Both cases share the same signals, supervisor and application. The folder names 
 
 | Folder | Content |
 |---|---|
-| `03_CAD_SolidWorks/Case1_Hand_Exoskeleton` | HERO CAD files, licence note, images |
+| `03_CAD_SolidWorks/Case1_Hand_Exoskeleton` | Licence note and pictures (the CAD files will be added) |
 | `04_MATLAB/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One MATLAB file each, with results |
 | `06_OpenSim/Case1_Hand_Exoskeleton/EEG` and `/EMG` | Model, script, motion and results |
 | `08_GUI/cad_frames` | CAD pictures used by the application |
