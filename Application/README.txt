@@ -32,7 +32,7 @@ What it does
   - E-STOP (Esc), signal lost, electrode off, broken force wire, stuck position
     sensor and weak battery; PID and force-limit sliders; English / Arabic,
     light / dark theme and font size.
-  - Keys: F5 start or pause, F7 demo, Esc E-STOP, Ctrl+P report.
+  - Keys: F5 start, F6 pause, F7 demo, Esc E-STOP, Ctrl+P report.
 
 The program is a simulation tool. It is not a medical device.
 
