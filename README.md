@@ -8,7 +8,7 @@ Benha University · Faculty of Engineering · Department of Mechatronics Enginee
 
 ![License](https://img.shields.io/badge/license-MIT-blue) ![Python](https://img.shields.io/badge/python-3.10%2B-green) ![MATLAB](https://img.shields.io/badge/MATLAB%2FOctave-scripts-orange) ![Simulink](https://img.shields.io/badge/Simulink-model%20generator-yellow) ![OpenSim](https://img.shields.io/badge/OpenSim-models-purple) ![Status](https://img.shields.io/badge/status-academic%20prototype-lightgrey) [![Downloads](https://img.shields.io/github/downloads/pikachu8240/Develop-EEG-Brain-Control-Gripper-Project/total?label=Application.exe%20downloads)](https://github.com/pikachu8240/Develop-EEG-Brain-Control-Gripper-Project/releases)
 
-<img src="docs/images/concept/project_idea.png" alt="Concept illustration: from a thought to a grip" width="1000">
+<img src="docs/images/concept/project_idea.jpg" alt="From a thought to a grip: EEG and EMG signals, front end, intent, safety and PID, hand exoskeleton (Case 1) and prosthetic hand (Case 2)" width="1000">
 
 </div>
 
