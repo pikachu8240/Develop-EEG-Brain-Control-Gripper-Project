@@ -26,7 +26,7 @@ Both cases share the same signals, supervisor and application. The folder names 
 | `06_OpenSim/Case1_Hand_Exoskeleton/EEG` and `/EMG` | Model, script, motion and results |
 | `08_GUI/cad_frames` | CAD pictures used by the application |
 | `11_Results/07_Case1_Exoskeleton` | Result figures |
-| `14_Videos` 02, 03, 04 | EEG control, EMG control, CAD |
+| `14_Videos` 02, 03 | EEG control, EMG control |
 
 ## Case 2: prosthetic hand
 
