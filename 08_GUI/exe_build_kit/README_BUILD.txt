@@ -3,8 +3,8 @@ Build the Windows program (Application.exe)
 Option A: automatic, on GitHub (recommended)
   Push a version tag. GitHub builds the program on a Windows machine and attaches
   Application.exe to the Release of that tag:
-      git tag v5.0.0
-      git push origin v5.0.0
+      git tag v6.0.0
+      git push origin v6.0.0
   (workflow: .github/workflows/build-windows-exe.yml)
 
 Option B: by hand on Windows (about 5-10 minutes)

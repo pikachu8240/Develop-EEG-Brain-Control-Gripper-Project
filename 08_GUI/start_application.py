@@ -137,13 +137,13 @@ FAULTS = ("f_none", "f_wire", "f_low", "f_pos", "f_bat")
 TXT["en"].update({"keys": "Keys: F5 start, F6 pause, F7 demo, F11 presentation, Esc E-STOP, Ctrl+P PDF report", "estop_btn": "E-STOP", "estop_on": "STOPPED: press to release", "estop_tip": "Stops and opens the hand on every page (key: Esc)",
     "present": "Presentation", "present_tip": "Full screen with large text (key: F11)", "exit_present": "Exit (F11)", "next_dev": "Other device", "last": "Last session", "no_last": "No session on this computer yet",
     "last_txt": "{time}   |   {control}   |   {grasps} grasps   |   {force:.1f} N", "start_btn": "Start", "demo_btn": "Demo", "gauge_p": "Pressure", "of_limit": "of the limit", "touched": "object touched", "closed_empty": "closed, no object",
-    "src1_emg": "Muscle slider (no EEG)", "emg_ok": "EMG electrode: connected", "emg_bad": "EMG electrode: off", "mental": "mental state", "limit_txt": "force limit = 100 % pressure", "turn": "Drag: turn    Wheel: zoom    Double click: first view",
+    "slider_hint": "EMG mode: move the muscle slider on the left.", "src1_emg": "Muscle slider (no EEG)", "emg_ok": "EMG electrode: connected", "emg_bad": "EMG electrode: off", "mental": "mental state", "limit_txt": "force limit = 100 % pressure", "turn": "Drag: turn    Wheel: zoom    Double click: first view",
     "v_main": "Start", "v_back": "Back", "v_palm": "Palm", "v_side": "Side", "touch": "touch", "limit": "limit", "f_index": "Index", "f_middle": "Middle", "f_ring": "Ring", "f_little": "Little", "f_thumb": "Thumb", "eeg_v": "EEG [V]", "emg_c": "EMG command",
     "force_ax": "grip force [N]", "clo_ax": "closure [%]", "reference": "reference", "closure_l": "closure", "welcome_hint": "Choose a device to start, or press Demo for an automatic run"})
 TXT["ar"].update({"keys": "الاختصارات: F5 ابدأ، F6 إيقاف مؤقت، F7 عرض، F11 وضع المناقشة، Esc طوارئ، Ctrl+P تقرير PDF", "estop_btn": "إيقاف طوارئ", "estop_on": "متوقف: اضغط للإلغاء", "estop_tip": "بيوقف الإيد ويفتحها من أي صفحة (زرار Esc)",
     "present": "وضع المناقشة", "present_tip": "شاشة كاملة بخط كبير (زرار F11)", "exit_present": "خروج (F11)", "next_dev": "الجهاز التاني", "last": "آخر جلسة", "no_last": "مفيش جلسات على الجهاز ده لسه",
     "last_txt": "\u2066{time}\u2069   |   \u2066{control}\u2069   |   \u2067{grasps} قبضة\u2069   |   \u2066{force:.1f} N\u2069", "start_btn": "ابدأ", "demo_btn": "عرض تلقائي", "gauge_p": "الضغط", "of_limit": "من الحد", "touched": "لمست الجسم", "closed_empty": "مقفولة من غير جسم",
-    "src1_emg": "مؤشر العضلة (بدون EEG)", "emg_ok": "قطب الـ EMG: متوصل", "emg_bad": "قطب الـ EMG: مفصول", "turn": "اسحب: لف    العجلة: تقريب    ضغطتين: المنظر الأول",
+    "slider_hint": "وضع الـ EMG: حرك مؤشر العضلة.", "src1_emg": "مؤشر العضلة (بدون EEG)", "emg_ok": "قطب الـ EMG: متوصل", "emg_bad": "قطب الـ EMG: مفصول", "turn": "اسحب: لف    العجلة: تقريب    ضغطتين: المنظر الأول",
     "v_main": "البداية", "v_back": "الضهر", "v_palm": "الكف", "v_side": "الجنب", "touch": "لمس", "limit": "الحد", "f_index": "السبابة", "f_middle": "الوسطى", "f_ring": "البنصر", "f_little": "الخنصر", "f_thumb": "الإبهام",
     "row:pressure [% of limit]": "الضغط [% من الحد]", "welcome_hint": "اختار جهاز وابدأ، أو اضغط عرض تلقائي"})
 ACT_COLORS = ("#0d9488", "#7c3aed", "#d97706", "#2563eb", "#be123c")
@@ -2066,7 +2066,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(T("replaying", n=rec.name, fs=rec.fs, d=rec.duration_s))
         elif i == 1:
             self._reset()
-            self.statusBar().showMessage(T("manual_hint"))
+            self.statusBar().showMessage(T("manual_hint") if self._control() != "EMG" else T("slider_hint"))
         else:
             self._reset()
             self.serial_buf.clear()
@@ -2223,6 +2223,9 @@ class MainWindow(QMainWindow):
             self.axE.set_ylim(lo - pad, hi + pad)
         else:
             self.lE.set_data([], [])
+            if self.lE.get_visible():
+                self.axE.set_xlim(0, EEG_SHOW_S)
+                self.axE.set_ylim(1.5, 1.8)
         if h["t"]:
             t = np.fromiter(h["t"], float)
             self.lU.set_data(t, np.fromiter(h["U"], float))
@@ -2230,10 +2233,11 @@ class MainWindow(QMainWindow):
             self.lT.set_data(t, np.clip(np.fromiter(h["ref"], float), 0, 100))
             self.lQ.set_data(t, np.clip(np.fromiter(h["q"], float), 0, 100))
             self.lF.set_data(t, np.fromiter(h["F"], float))
-            for a in (self.axU, self.axQ, self.axF) + ((self.axE,) if self.lS.get_visible() else ()):
-                a.set_xlim(max(0.0, t[-1] - SET["hist"]), max(SET["hist"], t[-1]))
-            self.axQ.set_ylim(-0.05 * CLOSURE_MAX, CLOSURE_MAX)
-            self.axF.set_ylim(-0.03 * e.cp["fax"], e.cp["fax"])
+        end = max(SET["hist"], h["t"][-1] if h["t"] else 0.0)
+        for a in (self.axU, self.axQ, self.axF) + ((self.axE,) if self.lS.get_visible() else ()):
+            a.set_xlim(end - SET["hist"], end)
+        self.axQ.set_ylim(-0.05 * CLOSURE_MAX, CLOSURE_MAX)
+        self.axF.set_ylim(-0.03 * e.cp["fax"], e.cp["fax"])
         self.canvas.draw_idle()
 
     def closeEvent(self, ev) -> None:  # noqa: N802

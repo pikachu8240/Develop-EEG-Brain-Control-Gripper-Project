@@ -20,8 +20,10 @@ then "Run anyway".
 
 What it does
 ------------
-  - Welcome page with the university and faculty logos, then two buttons:
-    Case 1 (hand exoskeleton) and Case 2 (prosthetic hand).
+  - Start page with one card for each device: picture, last session, Start, Demo.
+  - 3D hand: drag to turn, wheel to zoom. The finger colour shows the force.
+  - Closure 100 % = the fingers touch the object; pressure = force in % of the limit.
+  - Presentation mode (F11): full screen with large text.
   - Three control modes: EEG, EMG (simulated, muscle slider) or EEG + EMG.
   - Demo mode runs a complete grasp scenario without any hardware.
   - Replay mode runs the real recorded EEG files that are packed inside.
@@ -29,10 +31,10 @@ What it does
     Excel, CSV and PNG to  Documents\EEG_Hand_System\exports.
   - Page Actuators shows every motor, page Runs compares finished runs.
   - Page ESP32 shows the status of the board and calibrates it (serial port).
-  - E-STOP (Esc), signal lost, electrode off, broken force wire, stuck position
+  - E-STOP (Esc) on every page, signal lost, electrode off, broken force wire, stuck position
     sensor and weak battery; PID and force-limit sliders; English / Arabic,
     light / dark theme and font size.
-  - Keys: F5 start, F6 pause, F7 demo, Esc E-STOP, Ctrl+P report.
+  - Keys: F5 start, F6 pause, F7 demo, F11 presentation, Esc E-STOP, Ctrl+P report.
 
 The program is a simulation tool. It is not a medical device.
 
@@ -44,5 +46,5 @@ Run from source instead (needs Python 3.10 or newer)
 
 Build the .exe yourself
 -----------------------
-  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v5.0.0 and
+  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v6.0.0 and
   GitHub builds it automatically, see .github\workflows\build-windows-exe.yml).

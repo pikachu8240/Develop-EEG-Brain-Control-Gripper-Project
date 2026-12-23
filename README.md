@@ -114,7 +114,7 @@ Steps 4 to 7 run on the ESP32 itself, or on the computer in the simulation.
 | EMG channel | **Simulated**; no EMG was recorded and no sensor was bought | Published sensor values |
 | ESP32 board | **Designed, not built** | Circuit drawings, pin table, parts list |
 | ESP32 programs | Compiled for the ESP32 and tested on a PC with the simulated hands, **not on a board** | 20 automatic tests |
-| Supervisor and PID | Software with a simulated plant | 44 scripted safety checks, 37 unit tests |
+| Supervisor and PID | Software with a simulated plant | 44 scripted safety checks, 50 unit tests |
 | Hand exoskeleton (Case 1) | Published open design of other authors; simulated here, not printed by us | CAD files and paper of HERO |
 | Prosthetic hand (Case 2) | CAD assembly plus a new socket and EMG pod; simulated, not printed, no stress analysis | STEP, STL, drawings, renders |
 | MATLAB and OpenSim | MATLAB code run in GNU Octave, not in MATLAB itself; OpenSim 4.6 was run | Scripts and result files |
@@ -536,34 +536,58 @@ The residual flexor no longer moves a joint but can still contract: 80 N at the 
 
 ## 17. The application
 
-[`08_GUI/start_application.py`](08_GUI/start_application.py) runs the **whole chain for both devices without any hardware** [[33]](docs/REFERENCES.md#ref-33) [[49]](docs/REFERENCES.md#ref-49) [[50]](docs/REFERENCES.md#ref-50) [[48]](docs/REFERENCES.md#ref-48). It has an English and an Arabic interface, a light and a dark theme, and one start button per device. It shows every actuator separately, compares runs, talks to the ESP32 board and writes a PDF run report.
+[`08_GUI/start_application.py`](08_GUI/start_application.py) runs the **whole chain for both devices without any hardware** [[33]](docs/REFERENCES.md#ref-33) [[49]](docs/REFERENCES.md#ref-49) [[50]](docs/REFERENCES.md#ref-50) [[48]](docs/REFERENCES.md#ref-48). It has an English and an Arabic interface, and a light and a dark theme. It shows a 3D hand that turns with the mouse, talks to the ESP32 board and writes a PDF run report.
 
-<p align="center"><img src="docs/images/gui/01_welcome.png" alt="Welcome page." width="900"><br><sub><b>Fig. 83.</b> Welcome page.</sub></p>
+<p align="center"><img src="docs/images/gui/01_welcome.png" alt="Start page: one card for each device with its last session, Start and Demo." width="900"><br><sub><b>Fig. 83.</b> Start page: one card for each device with its last session, Start and Demo.</sub></p>
 
-<p align="center"><img src="docs/images/gui/02_case1_eeg.png" alt="Case 1 controlled by EEG: a real recording is replayed." width="900"><br><sub><b>Fig. 84.</b> Case 1 controlled by EEG: a real recording is replayed.</sub></p>
+<p align="center"><img src="docs/images/gui/04_case2_emg.png" alt="Case 2 controlled by EMG (simulated). The slider sets the muscle contraction, and the colour of each finger shows its force." width="900"><br><sub><b>Fig. 84.</b> Case 2 controlled by EMG (simulated). The slider sets the muscle contraction, and the colour of each finger shows its force.</sub></p>
 
-<p align="center"><img src="docs/images/gui/03_case1_fusion.png" alt="Case 1 controlled by EEG and EMG together." width="900"><br><sub><b>Fig. 85.</b> Case 1 controlled by EEG and EMG together.</sub></p>
+### The screen follows the signal
 
-<p align="center"><img src="docs/images/gui/04_case2_emg.png" alt="Case 2 controlled by EMG (simulated): the slider sets the muscle contraction." width="900"><br><sub><b>Fig. 86.</b> Case 2 controlled by EMG (simulated): the slider sets the muscle contraction.</sub></p>
+Only the plots and inputs of the selected signal are shown; the rest becomes larger. The red **E-STOP** stays at the same place on every page.
 
-<p align="center"><img src="docs/images/gui/05_case2_estop.png" alt="Case 2 after the E-STOP: the hand is open and stays open." width="900"><br><sub><b>Fig. 87.</b> Case 2 after the E-STOP: the hand is open and stays open.</sub></p>
+<p align="center"><img src="docs/images/gui/02_case1_eeg.png" alt="Case 1 controlled by EEG: a real recording is replayed." width="900"><br><sub><b>Fig. 85.</b> Case 1 controlled by EEG: a real recording is replayed.</sub></p>
 
-<p align="center"><img src="docs/images/gui/07_actuators.png" alt="Page Actuators: travel, goal, force and voltage of every motor." width="900"><br><sub><b>Fig. 88.</b> Page Actuators: travel, goal, force and voltage of every motor.</sub></p>
+<p align="center"><img src="docs/images/gui/03_case1_fusion.png" alt="Case 1 controlled by EEG and EMG together." width="900"><br><sub><b>Fig. 86.</b> Case 1 controlled by EEG and EMG together.</sub></p>
 
-<p align="center"><img src="docs/images/gui/08_runs.png" alt="Page Runs: finished runs in one table and in one plot." width="900"><br><sub><b>Fig. 89.</b> Page Runs: finished runs in one table and in one plot.</sub></p>
+<p align="center"><img src="docs/images/gui/05_case2_estop.png" alt="Case 2 after the E-STOP: the hand is open and stays open until the button is pressed again." width="900"><br><sub><b>Fig. 87.</b> Case 2 after the E-STOP: the hand is open and stays open until the button is pressed again.</sub></p>
 
-<p align="center"><img src="docs/images/gui/09_esp32.png" alt="Page ESP32: status, calibration and test commands of the board (messages from a simulated board)." width="900"><br><sub><b>Fig. 90.</b> Page ESP32: status, calibration and test commands of the board (messages from a simulated board).</sub></p>
+### Closure, pressure and force colours
 
-<p align="center"><img src="docs/images/gui/06_results.png" alt="Results tab with the result figures of the project." width="900"><br><sub><b>Fig. 91.</b> Results tab with the result figures of the project.</sub></p>
+| Value | Meaning |
+|---|---|
+| **Closure** | 0 % is the open hand, 100 % means that the fingers touch the object |
+| **Pressure** | Highest fingertip force in percent of the force limit (at most 3 N in Case 1, 7 N in Case 2) |
+| **Finger colour** | Green at the first contact, yellow at half of the limit, red at the limit |
 
-**How to use it**
+<p align="center"><img src="docs/images/gui/11_hand3d.png" alt="3D view of both devices from different sides. Drag to turn, wheel to zoom, double click for the first view." width="900"><br><sub><b>Fig. 88.</b> 3D view of both devices from different sides. Drag to turn, wheel to zoom, double click for the first view.</sub></p>
 
-1. Choose the device on the welcome page.
+### Presentation mode
+
+F11 fills the screen with large text for an audience.
+
+<p align="center"><img src="docs/images/gui/10_presentation.png" alt="Presentation mode." width="900"><br><sub><b>Fig. 89.</b> Presentation mode.</sub></p>
+
+### Other pages
+
+<p align="center"><img src="docs/images/gui/07_actuators.png" alt="Page Actuators: travel, goal, force and voltage of every motor." width="900"><br><sub><b>Fig. 90.</b> Page Actuators: travel, goal, force and voltage of every motor.</sub></p>
+
+<p align="center"><img src="docs/images/gui/08_runs.png" alt="Page Runs: finished runs in one table and in one plot." width="900"><br><sub><b>Fig. 91.</b> Page Runs: finished runs in one table and in one plot.</sub></p>
+
+<p align="center"><img src="docs/images/gui/09_esp32.png" alt="Page ESP32: status, calibration and test commands of the board (messages from a simulated board)." width="900"><br><sub><b>Fig. 92.</b> Page ESP32: status, calibration and test commands of the board (messages from a simulated board).</sub></p>
+
+<p align="center"><img src="docs/images/gui/06_results.png" alt="Page Results with the result figures of the project." width="900"><br><sub><b>Fig. 93.</b> Page Results with the result figures of the project.</sub></p>
+
+<p align="center"><img src="docs/images/gui/12_arabic_dark.png" alt="Arabic interface with the dark theme." width="900"><br><sub><b>Fig. 94.</b> Arabic interface with the dark theme.</sub></p>
+
+### How to use it
+
+1. Press **Start** or **Demo** on the card of the device.
 2. Choose the control signal: **EEG**, **EMG** or **EEG + EMG**.
 3. Choose the source: manual states, a recording, or the serial port of the ESP32.
 4. Press **Start** (F5). For EMG, move the muscle slider.
 5. Try the faults: **E-STOP** (Esc), *signal lost*, *electrode off*, broken force wire, stuck position sensor, weak battery. The hand opens or keeps its limit.
-6. **Demo mode** (F7) plays an automatic scenario.
+6. **Demo mode** (F7) plays an automatic scenario, and **Presentation** (F11) shows it full screen.
 7. **Export** writes the PDF run report (Ctrl+P), Excel, CSV and PNG.
 
 **Sample outputs** ([`docs/app_outputs`](docs/app_outputs)), produced by running the application:
@@ -575,9 +599,9 @@ The residual flexor no longer moves a joint but can still contract: 80 N at the 
 | Case 2, real EEG recording | [PDF](docs/app_outputs/case2_eeg_recording/report.pdf) · [Excel](docs/app_outputs/case2_eeg_recording/run.xlsx) · [CSV](docs/app_outputs/case2_eeg_recording/run.csv) · [plots](docs/app_outputs/case2_eeg_recording/plots.png) · [event log](docs/app_outputs/case2_eeg_recording/console.txt) |
 | Case 2, EMG demo | [PDF](docs/app_outputs/case2_emg_demo/report.pdf) · [Excel](docs/app_outputs/case2_emg_demo/run.xlsx) · [CSV](docs/app_outputs/case2_emg_demo/run.csv) · [plots](docs/app_outputs/case2_emg_demo/plots.png) · [event log](docs/app_outputs/case2_emg_demo/console.txt) |
 
-<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_page-1.png" alt="PDF run report, page 1: identification, key results, acceptance checks and actuators." width="640"><br><sub><b>Fig. 92.</b> PDF run report, page 1: identification, key results, acceptance checks and actuators.</sub></p>
+<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_page-1.png" alt="PDF run report, page 1: identification, key results, acceptance checks and actuators." width="640"><br><sub><b>Fig. 95.</b> PDF run report, page 1: identification, key results, acceptance checks and actuators.</sub></p>
 
-<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_page-2.png" alt="PDF run report, page 2: signals with the supervisor mode in colour." width="640"><br><sub><b>Fig. 93.</b> PDF run report, page 2: signals with the supervisor mode in colour.</sub></p>
+<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_page-2.png" alt="PDF run report, page 2: signals with the supervisor mode in colour." width="640"><br><sub><b>Fig. 96.</b> PDF run report, page 2: signals with the supervisor mode in colour.</sub></p>
 
 ### The Windows program
 
@@ -598,6 +622,7 @@ Click a picture to open the video. The devices in the videos are simulations.
 | <a href="14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4"><img src="docs/images/video_thumbs/05_Case2_CAD_Prosthetic_Hand.jpg" width="300" alt="Case 2, CAD"></a> | [Case 2, CAD](14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4) | Turntable, mechanism, exploded view |
 | <a href="14_Videos/06_Case2_EEG_Control.mp4"><img src="docs/images/video_thumbs/06_Case2_EEG_Control.jpg" width="300" alt="Case 2, EEG"></a> | [Case 2, EEG](14_Videos/06_Case2_EEG_Control.mp4) | The prosthetic hand follows a real EEG recording |
 | <a href="14_Videos/07_Case2_EMG_Control.mp4"><img src="docs/images/video_thumbs/07_Case2_EMG_Control.jpg" width="300" alt="Case 2, EMG"></a> | [Case 2, EMG](14_Videos/07_Case2_EMG_Control.mp4) | The prosthetic hand follows simulated muscle contractions |
+| <a href="14_Videos/08_Application.mp4"><img src="docs/images/video_thumbs/08_Application.jpg" width="300" alt="Application"></a> | [Application](14_Videos/08_Application.mp4) | Start page, all signals, 3D hand, E-STOP and presentation mode |
 
 ## 19. Key results
 

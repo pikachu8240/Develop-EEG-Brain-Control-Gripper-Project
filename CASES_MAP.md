@@ -14,7 +14,7 @@ Both cases share the same signals, supervisor and application. The folder names 
 | `10_Mechatronics_Simulation` | Closed-loop runs of both cases and the safety checks |
 | `11_Results/01` to `06` | Classification, control, safety, data audit, EMG |
 | `12_Report`, `13_Presentation` | Technical report, IEEE-format paper, presentation |
-| `14_Videos` 01 | EEG front end |
+| `14_Videos` 01, 08 | EEG front end, application |
 | `Application` | How to download the Windows program |
 | `docs`, `references` | Mathematical model, reference list, application outputs, related paper |
 
@@ -26,7 +26,7 @@ Both cases share the same signals, supervisor and application. The folder names 
 | `Codes/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One ESP32 program each |
 | `04_MATLAB/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One MATLAB file each, with results |
 | `06_OpenSim/Case1_Hand_Exoskeleton/EEG` and `/EMG` | Model, script, motion and results |
-| `08_GUI/cad_frames` | CAD pictures used by the application |
+| `08_GUI/models3d/case1.npz`, `08_GUI/cad_frames` | 3D model of the application, pictures of the PDF report |
 | `11_Results/07_Case1_Exoskeleton` | Result figures |
 | `14_Videos` 02, 03, 04 | EEG control, EMG control, CAD |
 
@@ -38,6 +38,6 @@ Both cases share the same signals, supervisor and application. The folder names 
 | `Codes/Case2_Prosthetic_Hand/EEG` and `/EMG` | One ESP32 program each |
 | `04_MATLAB/Case2_Prosthetic_Hand/EEG` and `/EMG` | One MATLAB file each, with results |
 | `06_OpenSim/Case2_Prosthetic_Hand/EEG` and `/EMG` | Model, script, motion and results |
-| `08_GUI/cad_frames_case2` | CAD pictures used by the application |
+| `08_GUI/models3d/case2.npz`, `08_GUI/cad_frames_case2` | 3D model of the application, pictures of the PDF report |
 | `11_Results/08_Case2_Prosthetic_Hand` | Result figures |
 | `14_Videos` 05, 06, 07 | CAD, EEG control, EMG control |
