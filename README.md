@@ -607,7 +607,7 @@ F11 fills the screen with large text for an audience.
 
 `Application.exe` is one file that contains Python, all libraries, the model, the recordings and the figures. It needs no installation: double-click it and wait 10 to 30 seconds. It is larger than the 100 MB that GitHub allows inside a repository, so it is offered on the **Releases** page; [`Application`](Application) explains the download. Windows may warn that the publisher is unknown, because the file is not signed: click *More info*, then *Run anyway*.
 
-The workflow [`build-windows-exe.yml`](.github/workflows/build-windows-exe.yml) builds the program on a Windows machine at GitHub, and [`08_GUI/build_exe.py`](08_GUI/build_exe.py) builds it on your own computer. The badge at the top counts the downloads.
+The workflow [`build-windows-exe.yml`](.github/workflows/build-windows-exe.yml) builds the program on a Windows machine at GitHub, and [`08_GUI/build_exe.py`](08_GUI/build_exe.py) builds it on your own computer. After the build, the workflow starts `Application.exe --self-test`, which operates both devices, the E-STOP, the presentation mode and all exports. The badge at the top counts the downloads.
 
 ## 18. Videos
 
@@ -659,6 +659,7 @@ Keep the folder structure unchanged, because the application loads the model, th
 | OpenSim | `pip install opensim matplotlib`, then run the script inside a folder of `06_OpenSim`; or open the `.osim` and `.mot` files in the OpenSim program |
 | Simulation and safety checks | `python 10_Mechatronics_Simulation/run_simulations.py` |
 | Unit tests | `cd 08_GUI`, then `pip install pytest` and `python -m pytest tests -q` |
+| Whole application without a user | `python 08_GUI/start_application.py --self-test OUTPUT_FOLDER` |
 | ESP32 | Open one of the four `.ino` files in `Codes` in the Arduino IDE (see [Section 7](#7-esp32-board-and-programs)) |
 | ESP32 tests on a PC | `python -m pytest Codes/Test_on_PC -q` (needs `g++`) |
 
