@@ -14,7 +14,8 @@ HERE = Path(__file__).resolve().parent; ROOT = HERE.parent; SEP = os.pathsep
 data = [(HERE / "software", "software"), (HERE / "cad_frames", "cad_frames"), (HERE / "cad_frames_case2", "cad_frames_case2"),
         (HERE / "app_icon.png", "."), (ROOT / "09_Data", "09_Data"), (ROOT / "11_Results", "11_Results")]
 ONEFILE = "--folder" not in sys.argv
-args = ["--noconfirm", "--clean", "--windowed", "--onefile" if ONEFILE else "--onedir", "--name", "Application", "--paths", str(HERE / "software"),
+args = ["--noconfirm", "--clean", "--windowed", "--onefile" if ONEFILE else "--onedir", "--name", "Application",
+        "--distpath", str(HERE / "dist"), "--workpath", str(HERE / "build"), "--specpath", str(HERE), "--paths", str(HERE / "software"),
         "--collect-submodules", "sklearn", "--collect-submodules", "eegbio", "--hidden-import", "serial", "--hidden-import", "openpyxl",
         "--exclude-module", "tkinter", "--exclude-module", "IPython", "--exclude-module", "notebook"]
 if (HERE / "app_icon.ico").exists() and sys.platform.startswith("win"): args += ["--icon", str(HERE / "app_icon.ico")]
