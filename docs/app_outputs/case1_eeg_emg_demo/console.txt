@@ -4,6 +4,6 @@
 [    0.6 s] window quality: ok
 [    2.4 s] supervisor mode: GRASP
 [    4.1 s] EEG state: Focused
-[    7.0 s] supervisor mode: GRASP-FORCE-LIMIT
+[    7.5 s] supervisor mode: GRASP-FORCE-LIMIT
 [   20.1 s] EEG state: Relaxed
 [   20.1 s] supervisor mode: OPEN

@@ -8,8 +8,11 @@ Three data sources (left panel):
   1. Recorded EEG  - replays any CSV from 09_Data/raw_recordings through the real pipeline
                      (quality check -> features -> classifier -> debounce -> supervisor -> PID -> hand)
   2. Manual states - you press Relaxed / Focused / Sleepy / Signal-lost yourself (no EEG needed)
-  3. Live hardware - reads the Arduino over serial (only this mode needs the circuit)
+  3. Live hardware - reads the ESP32 over USB (only this mode needs the circuit). The ESP32 page shows the state of the board,
+                     calibrates it and can send the state found by the PC classifier to it
 The control signal is EEG, simulated EMG (muscle slider) or both.
+Every run can be stopped, given a test condition (weak battery, broken sensor, empty hand), compared with other runs and exported
+as CSV, PNG, Excel or a PDF run report.
 Page 1 = welcome (logos, university, course, Start Application). Page 2 = the GUI. Settings box: language (EN/AR), light/dark, font size.
 
 All the logic lives in 08_GUI/software/eegbio; this file is only the user interface.
@@ -17,6 +20,7 @@ Needs: Python 3.10+, PyQt5, numpy, scipy, scikit-learn, matplotlib (pyserial onl
 """
 from __future__ import annotations
 
+import csv
 import os
 import re
 import sys
@@ -42,16 +46,17 @@ matplotlib.rcParams.update({"font.size": 8, "axes.titlesize": 9, "axes.labelsize
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 from PyQt5.QtCore import Qt, QTimer  # noqa: E402
-from PyQt5.QtGui import QColor, QFont, QIcon, QPalette, QPixmap  # noqa: E402
+from PyQt5.QtGui import QColor, QFont, QIcon, QKeySequence, QPalette, QPixmap  # noqa: E402
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox,  # noqa: E402
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
-                             QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy)
+                             QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy, QShortcut, QAbstractItemView)
 
 from eegbio.config import MODEL_PATH, RAW_DIR, STATE_COLORS, STATE_NAMES  # noqa: E402
 from eegbio.controller import SOURCES  # noqa: E402
 from eegbio.emg import EmgController  # noqa: E402
 from eegbio.features import FEATURE_NAMES, window_features  # noqa: E402
 from eegbio.io import load_recording  # noqa: E402
+from eegbio.report import build_report, run_metrics  # noqa: E402
 from eegbio.hands import exoskeleton, prosthetic_hand  # noqa: E402
 from eegbio.simulation import DT, HandSimulator  # noqa: E402
 from eegbio.states import Decision, StateEstimator, load_bundle  # noqa: E402
@@ -69,6 +74,8 @@ INFO_AR = {"University": "جامعة بنها", "Faculty": "كلية الهند�
 WELCOME_LINES_EN = [PROJECT_TITLE, "Benha University", "Faculty of Engineering", "Biomechatronics", "Biomechatronics Course (MAM 433)"]
 WELCOME_LINES_AR = WELCOME_LINES_EN
 # user-visible settings (changed from the Settings box; applied immediately)
+VERSION = "5.0"
+SESSION = {"operator": "", "subject": "", "reviewer": INFO["Supervisor"], "notes": ""}      # printed in the PDF report
 SET = {"lang": "en", "theme": "light", "font": 10, "hist": 30, "feats": True, "speed": 2}
 
 TXT = {
@@ -102,14 +109,27 @@ TXT = {
     },
 }
 TXT["en"].update({"export_xlsx": "Export Excel (.xlsx)", "export_pdf": "Export PDF report", "demo": "Demo mode (auto scenario)", "export": "Export run (CSV + PNG)", "console": "Event console", "tab_live": "Live", "tab_results": "Results", "tab_about": "About",
-    "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (simulated EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
+    "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
     "exported": "Exported to {p}", "demo_on": "Demo started (scenario of the selected control signal)", "pick_result": "Result figure",
-    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>Hand exoskeleton and prosthetic hand controlled by EEG and EMG</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy), or simulated EMG &rarr; close and open command &rarr; supervisor (debounce, watchdog, E-STOP, force limit per finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a CAD view.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose the control signal (EEG, EMG or both) and a data source (manual states, a recording, or the serial port). For EMG, move the muscle slider. 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF report.</p><h3>Real or simulated</h3><p>Only the EEG circuit and its recordings are real. The EMG signal, the controller, the exoskeleton and the prosthetic hand are simulated, and the classifier uses pseudo-labels. No test on patients was done.</p><h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p><h3>Where things are</h3><p>12_Report: technical report. 03_CAD_SolidWorks: STEP/STL/drawings. 04_MATLAB, 05_Simulink_Simscape, 06_OpenSim: models. 11_Results: result figures shown in the Results tab.</p>"})
+    "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>Hand exoskeleton and prosthetic hand controlled by EEG and EMG</b><br>Benha University, Faculty of Engineering - Biomechatronics (MAM 433)</p><h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed / Focused / Sleepy), or simulated EMG &rarr; close and open command &rarr; supervisor (debounce, watchdog, E-STOP, force limit per finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a CAD view.</p><h3>How to use</h3><p>1) Pick a device in the box at the top right. 2) Choose the control signal (EEG, EMG or both) and a data source (manual states, a recording, or the serial port). For EMG, move the muscle slider. 3) Press <b>Start</b>, or press <b>Demo mode</b> for an automatic scenario. 4) Use <b>Export</b> to save CSV/PNG, an Excel file or a PDF run report. 5) Use <b>Test conditions</b> to break a sensor, weaken the battery or remove the object, and the page <b>Runs</b> to compare runs. 6) With the ESP32 connected, choose <b>Live hardware</b>; the page <b>ESP32</b> shows the board and calibrates it.</p><h3>Real or simulated</h3><p>Only the EEG circuit and its recordings are real. The EMG signal, the controller, the exoskeleton and the prosthetic hand are simulated, and the classifier uses pseudo-labels. No test on patients was done.</p><h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p><h3>Where things are</h3><p>Codes: programs of the ESP32. 01_Hardware: wiring and parts. 03_CAD_SolidWorks: CAD. 04_MATLAB and 06_OpenSim: models. 11_Results: figures of the page Results. 12_Report: report and paper.</p>"})
 TXT["ar"].update({"export_xlsx": "تصدير Excel (.xlsx)", "export_pdf": "تصدير تقرير PDF", "demo": "وضع العرض (سيناريو تلقائي)", "export": "تصدير التشغيل (CSV + PNG)", "console": "سجل الأحداث", "tab_live": "مباشر", "tab_results": "النتائج", "tab_about": "عن المشروع",
     "gauge_force": "قوة القبضة", "gauge_q": "الإغلاق", "control": "إشارة التحكم", "ctl_EEG": "EEG (المخ)", "ctl_EMG": "EMG (العضلة، محاكاة)", "ctl_EEG+EMG": "EEG + EMG مع بعض", "effort": "انقباض العضلة (EMG محاكاة)", "emg_lost": "قطب الـ EMG مفصول", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب الإغلاق المحاكى)",
     "exported": "اتصدّر في {p}", "demo_on": "بدأ العرض (سيناريو إشارة التحكم المختارة)", "pick_result": "شكل النتيجة",
     "about_txt": "<h2>Bio Mechatronics Project</h2><p><b>هيكل خارجي لليد ويد صناعية بالتحكم من EEG و EMG</b><br>جامعة بنها - كلية الهندسة - Biomechatronics (MAM 433)</p><h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها: نافذة EEG &larr; 13 feature &larr; حالة من Random Forest (Relaxed / Focused / Sleepy) &larr; supervisor &larr; PID &larr; موديل الموتور والجهاز &larr; رسومات وعدادات وعرض CAD.</p><h3>الاستخدام</h3><p>اختار الجهاز من الصندوق فوق، واختار مصدر البيانات، واضغط Start أو Demo mode، وبعدها Export لحفظ CSV/PNG أو Excel أو تقرير PDF.</p><h3>حقيقي ولا محاكاة</h3><p>دايرة الـ EEG وتسجيلاتها هي الجزء الحقيقي الوحيد. الـ EMG والأجهزة والتحكم محاكاة، ومفيش تجربة على مرضى. تصميم الحالة الأولى HERO من Araujo et al. 2021 برخصة CC BY-NC-SA 4.0.</p><h3>الملفات</h3><p>12_Report التقرير، 03_CAD_SolidWorks الـ CAD، 11_Results صور النتائج اللي في تبويب النتائج.</p>"})
-MODE_AR = {"GRASP": "قبض", "OPEN": "فتح", "DROWSY-RELEASE": "تحرير (نعاس)", "WATCHDOG": "Watchdog", "SIGNAL-LOST": "فقد إشارة", "E-STOP": "طوارئ", "init": "بدء", "GRASP-FORCE-LIMIT": "قبض (حد القوة)"}
+MODE_AR = {"GRASP": "قبض", "OPEN": "فتح", "DROWSY-RELEASE": "تحرير (نعاس)", "WATCHDOG": "Watchdog", "SIGNAL-LOST": "فقد إشارة", "SENSOR-FAULT": "عطل حساس", "E-STOP": "طوارئ", "init": "بدء", "GRASP-FORCE-LIMIT": "قبض (حد القوة)"}
+
+TXT["en"].update({"tab_act": "Actuators", "tab_board": "ESP32", "tab_runs": "Runs", "cond": "Test conditions", "fault": "Fault", "object": "Object in the hand", "flimit": "Force limit",
+    "f_none": "No fault", "f_wire": "Force sensor wire broken", "f_low": "Force sensor reads 20 % low", "f_pos": "Position sensor stuck", "f_bat": "Weak battery (9.6 V)",
+    "export_grp": "Export", "keys": "Keys: F5 start, F6 pause, F7 demo, Esc E-STOP, Ctrl+P PDF report", "board_off": "No board connected. Choose Live hardware on the Live page and press Start.",
+    "send_pc": "Send the EEG state from the PC to the board", "board_cmd": "Commands", "board_msg": "Messages of the board", "send": "Send", "runs_hint": "Every finished run is added here. Select one or more runs to compare them.",
+    "save_table": "Save table (CSV)", "clear": "Clear"})
+TXT["ar"].update({"tab_act": "المواتير", "tab_board": "ESP32", "tab_runs": "التجارب", "cond": "ظروف الاختبار", "fault": "العطل", "object": "فيه جسم في الإيد", "flimit": "حد القوة",
+    "f_none": "بدون عطل", "f_wire": "سلك حساس القوة مقطوع", "f_low": "حساس القوة بيقرا أقل 20 %", "f_pos": "حساس الحركة واقف", "f_bat": "بطارية ضعيفة (9.6 V)",
+    "export_grp": "تصدير", "keys": "الاختصارات: F5 ابدأ، F6 إيقاف مؤقت، F7 عرض، Esc طوارئ، Ctrl+P تقرير PDF", "board_off": "مفيش لوحة متوصلة. اختار هاردوير مباشر من الصفحة الأولى واضغط ابدأ.",
+    "send_pc": "ابعت حالة الـ EEG من الكمبيوتر للوحة", "board_cmd": "الأوامر", "board_msg": "رسائل اللوحة", "send": "إرسال", "runs_hint": "كل تجربة بتخلص بتتضاف هنا. اختار تجربة أو أكتر للمقارنة.",
+    "save_table": "حفظ الجدول (CSV)", "clear": "مسح"})
+FAULTS = ("f_none", "f_wire", "f_low", "f_pos", "f_bat")
+ACT_COLORS = ("#0d9488", "#7c3aed", "#d97706", "#2563eb", "#be123c")
 
 
 def T(key: str, **kw) -> str:
@@ -144,6 +164,17 @@ def apply_theme(app) -> None:
     app.setPalette(pal)
     app.setStyle("Fusion")
     app.setStyleSheet(
+        f"QPushButton{{background:{th['panel']}; color:{th['fg']}; border:1px solid {th['grid']}; border-radius:7px; padding:5px 10px;}}"
+        f"QPushButton:hover{{border-color:#0d9488;}} QPushButton:disabled{{color:{th['muted']};}}"
+        f"QGroupBox{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:9px; margin-top:18px; padding-top:8px; font-weight:600;}}"
+        "QGroupBox::title{subcontrol-origin:margin; left:8px;}"
+        f"QTabWidget::pane{{border:none;}} QTabBar::tab{{background:transparent; color:{th['muted']}; padding:8px 20px; min-width:64px; font-weight:600; border-bottom:3px solid transparent;}}"
+        f"QTabBar::tab:selected{{color:#0d9488; border-bottom:3px solid #0d9488;}} QTabBar::tab:hover{{color:{th['fg']};}}"
+        f"QHeaderView::section{{background:{th['bg']}; color:{th['fg']}; border:none; border-bottom:1px solid {th['grid']}; padding:5px; font-weight:600;}}"
+        f"QTableWidget{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:7px; gridline-color:{th['bg']};}}"
+        f"QPlainTextEdit,QLineEdit{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:7px; padding:3px 6px;}}"
+        f"QProgressBar{{background:{th['bg']}; border:1px solid {th['grid']}; border-radius:7px; text-align:center; min-height:20px; font-weight:600;}} QProgressBar::chunk{{background:#5eead4; border-radius:6px;}}"
+        f"QSlider::groove:horizontal{{height:5px; background:{th['grid']}; border-radius:2px;}} QSlider::handle:horizontal{{width:16px; margin:-6px 0; border-radius:8px; background:#0d9488;}}"
         f"QComboBox{{background:{th['panel']}; color:{th['fg']}; selection-background-color:#0d9488; selection-color:#ffffff;}}"
         f"QComboBox QAbstractItemView{{background:{th['panel']}; color:{th['fg']}; border:1px solid #0d9488;"
         f" selection-background-color:#0d9488; selection-color:#ffffff; outline:0; padding:2px;}}"
@@ -160,7 +191,7 @@ CASE_NAMES = {1: {"en": "Hand Exoskeleton (weak hand, EEG + EMG)", "ar": "هيك
 CASES: dict = {
     1: dict(params=exoskeleton, frames="cad_frames", fax=4.0, color="#0d9488", rod_max=81.9,
             note_en="HERO exoskeleton: 3 actuators push the finger cables. Closure 100 % = fingers touch the cup",
-            note_ar="هيكل HERO: 3 مواتير بتشد كابلات الصوابع. الإغلاق 100 % = الصوابع لمست الكوباية"),
+            note_ar="هيكل HERO: 3 مواتير بتزق كابلات الصوابع. الإغلاق 100 % = الصوابع لمست الكوباية"),
     2: dict(params=prosthetic_hand, frames="cad_frames_case2", fax=9.0, color="#7c3aed", rod_max=45.0,
             note_en="5 linear actuators bend the fingers through linkages. Closure 100 % = fingers touch the 40 mm object",
             note_ar="5 مواتير خطية بتتني الصوابع بوصلات. الإغلاق 100 % = الصوابع لمست الجسم 40 مم"),
@@ -192,6 +223,8 @@ class Engine:
         self.sim = HandSimulator(self.params, self.control)
         if old is not None:                      # keep what the user set on the screen
             self.sim.sup.estop, self.sim.effort = old.sup.estop, old.effort
+            self.sim.force_gain, self.sim.supply, self.sim.position_stuck = old.force_gain, old.supply, old.position_stuck
+            self.sim.plant.object_present = old.plant.object_present
             self.sim.ctrl.pid.kp, self.sim.ctrl.pid.ki, self.sim.ctrl.pid.kd = old.ctrl.pid.kp, old.ctrl.pid.ki, old.ctrl.pid.kd
         self.pending: list[Decision] = []
         self.last: Decision | None = None
@@ -228,6 +261,11 @@ class Engine:
     def emg_u(self) -> float:
         return self.sim.sup.emg.u
 
+    def set_fault(self, key: str) -> None:
+        self.sim.force_gain = {"f_wire": float("nan"), "f_low": 0.8}.get(key, 1.0)
+        self.sim.supply = 0.8 if key == "f_bat" else 1.0
+        self.sim.position_stuck = key == "f_pos"
+
     def set_control(self, control: str) -> None:
         self.control = self.sim.sup.source = control
 
@@ -259,28 +297,63 @@ class Engine:
 
 # =============================================================================== live serial (optional)
 class SerialSource(threading.Thread):
+    """USB link to the ESP32. EEG lines "time_us,counts" go to `sink` (volts), at the rate used by the classifier: mean of 5 samples,
+    every 7th sample, as in the program of the board. Status lines "#S,..." go to `status`, other lines starting with "#" to `messages`."""
+
+    FS_EEG, MEAN, EVERY = 250.0, 5, 7
+
     def __init__(self, port: str, baud: int, sink: deque) -> None:
         super().__init__(daemon=True)
         self.port, self.baud, self.sink, self.stop_ev, self.error = port, baud, sink, threading.Event(), ""
+        self.status: dict = {}
+        self.messages: deque = deque(maxlen=200)
+        self.out: deque = deque()
+        self._last: deque = deque(maxlen=self.MEAN)
+        self._n = 0
+
+    def send(self, line: str) -> None:
+        self.out.append(line)
+
+    def parse(self, line: str) -> None:
+        m = re.fullmatch(r"\d+,\s*(-?\d+)", line)
+        if m:
+            self._last.append(int(m.group(1)) * 0.125e-3)            # ADS1115, gain 1: 0.125 mV per count
+            self._n += 1
+            if self._n % self.EVERY == 0:
+                self.sink.append(sum(self._last) / len(self._last))
+        elif line.startswith("#S,"):
+            c = line.split(",")
+            n = (len(c) - 6) // 2                                    # number of actuators
+            if n < 1 or len(c) != 6 + 2 * n:
+                return
+            try:
+                self.status = {"t": float(c[1]), "mode": c[2], "state": int(c[3]), "conf": float(c[4]), "pos": [float(v) for v in c[5:5 + n]],
+                               "force": [float(v) for v in c[5 + n:5 + 2 * n]], "battery": float(c[-1])}
+            except ValueError:
+                pass
+        elif line.startswith("#"):
+            self.messages.append(line[1:].strip())
+        else:
+            m = re.search(r"Voltage:\s*([+-]?\d*\.?\d+)", line, re.I)    # text format of older recordings
+            if m:
+                self.sink.append(float(m.group(1)))
 
     def run(self) -> None:
         try:
             import serial
-            ser = serial.Serial(self.port, self.baud, timeout=1.0)
+            ser = serial.Serial(self.port, self.baud, timeout=0.2)
             time.sleep(2.0)
         except Exception as exc:  # noqa: BLE001
             self.error = str(exc)
             return
-        with ser:
-            while not self.stop_ev.is_set():
-                line = ser.readline().decode(errors="ignore").strip()
-                m2 = re.fullmatch(r"\d+,\s*(-?\d+)", line)
-                if m2:
-                    self.sink.append(int(m2.group(1)) * 0.125e-3)
-                    continue
-                m = re.search(r"Voltage:\s*([+-]?\d*\.?\d+)", line, re.I)
-                if m:
-                    self.sink.append(float(m.group(1)))
+        try:
+            with ser:
+                while not self.stop_ev.is_set():
+                    while self.out:
+                        ser.write((self.out.popleft() + "\n").encode())
+                    self.parse(ser.readline().decode(errors="ignore").strip())
+        except Exception as exc:  # noqa: BLE001
+            self.error = str(exc)
 
 
 # =============================================================================== widgets
@@ -292,10 +365,11 @@ class Badge(QLabel):
         self.setMinimumHeight(46)
         self.set_state("-", "#6b7280", "init")
 
-    def set_state(self, name: str, color: str, mode: str) -> None:
+    def set_state(self, name: str, color: str, mode: str, emg: float | None = None) -> None:
         sn = T("state_" + name) if name in ("Relaxed", "Focused", "Sleepy") else name
         md = MODE_AR.get(mode, mode) if SET["lang"] == "ar" else mode
-        self.setText(T("badge", s=sn, m=md))
+        text = T("badge", s=sn, m=md)
+        self.setText(text if emg is None else f"EMG:  {100 * emg:.0f} %      |      " + text.split("|")[1].strip())
         self.setStyleSheet(f"background:{color}; color:white; border-radius:8px; padding:6px;")
 
 
@@ -462,8 +536,12 @@ class MainWindow(QMainWindow):
         self.src_serial: SerialSource | None = None
         self.serial_buf: deque = deque(maxlen=20000)
         self.eeg = deque(maxlen=int(EEG_SHOW_S * 250))
+        self.eeg_full: deque = deque(maxlen=400000)
+        self.runs: list = []                                     # finished runs of this session (page "Runs")
+        self._fault = "f_none"
+        self._seen: dict = {}                                    # control signals and test conditions met during the run
         self.hist = {k: deque() for k in ("t", "q", "ref", "F", "R", "U")}          # window shown on the plots
-        self.full = {k: deque(maxlen=360000) for k in self.hist}                    # whole run (up to 1 h), used by the exports
+        self.full = {k: deque(maxlen=360000) for k in (*self.hist, "N", "P", "S", "V", "mode", "state")}      # whole run (up to 1 h), used by the exports
         self.tick_n = 0
         self._acc = 0.0
         self.stack = QStackedWidget()
@@ -482,6 +560,9 @@ class MainWindow(QMainWindow):
         self._refresh_recordings()
         self._on_source()
         self._on_control()
+        for key, fn in (("F5", self._start), ("F6", self._pause), ("F7", self._demo_start), ("Esc", lambda: self.btn_estop.setChecked(not self.btn_estop.isChecked())),
+                        ("Ctrl+P", lambda: self._export_pdf())):
+            QShortcut(QKeySequence(key), self, activated=fn)
 
     # ------------------------------------------------------------------ pages / settings
     def _make_welcome(self) -> None:
@@ -504,6 +585,8 @@ class MainWindow(QMainWindow):
             self.case = case
             self.eng = Engine(case, self._control())
             self.eng.sim.effort = self.sl_emg.value() / 100.0
+            self.eng.set_fault(self._fault)
+            self.eng.sim.plant.object_present = self.chk_obj.isChecked()
         self.cmb_case.blockSignals(True)
         self.cmb_case.setCurrentIndex(0 if case == 1 else 1)
         self.cmb_case.blockSignals(False)
@@ -518,8 +601,9 @@ class MainWindow(QMainWindow):
         self.bar_f.setRange(0, int(cp["fax"] * 100))
         self.lF.set_color(cp["color"])
         self.lQ.set_color(cp["color"])
-        lim = self.eng.params.N_limit
-        self.hf.set_ydata([lim, lim])
+        self._limit_default = CASES[self.case]["params"]().N_limit
+        self._on_limit(self.sl_lim.value())
+        self._setup_actuators()
         self._pid_default = (self.eng.params.kp, self.eng.params.ki, self.eng.params.kd)
         self._show_gains()
         self.cad_frames = self._load_cad_frames()
@@ -546,7 +630,8 @@ class MainWindow(QMainWindow):
         src = self.cmb_src.currentIndex() if self.gui_page is not None else 0
         ctl = self.cmb_ctl.currentIndex() if self.gui_page is not None else 0
         old = self.gui_page
-        self._reset() if old is not None else None
+        if old is not None:
+            self._reset()
         self._build()
         self._set_case(self.case)
         self.stack.addWidget(self.gui_page)
@@ -678,10 +763,10 @@ class MainWindow(QMainWindow):
         self.btn_export = QPushButton(T("export"))
         self.btn_export.clicked.connect(self._export)
         l2.addWidget(self.btn_demo, 2, 0, 1, 2)
-        l2.addWidget(self.btn_export, 3, 0, 1, 2)
+        g2e = QGroupBox(T("export_grp")); l2e = QVBoxLayout(g2e)
         self.btn_xlsx = QPushButton(T("export_xlsx")); self.btn_xlsx.clicked.connect(lambda: self._export_xlsx())
         self.btn_pdf = QPushButton(T("export_pdf")); self.btn_pdf.clicked.connect(lambda: self._export_pdf())
-        l2.addWidget(self.btn_xlsx, 4, 0, 1, 2); l2.addWidget(self.btn_pdf, 5, 0, 1, 2)
+        for b_ in (self.btn_pdf, self.btn_xlsx, self.btn_export): l2e.addWidget(b_)
         for b_ in (self.btn_start, self.btn_pause, self.btn_reset, self.btn_demo, self.btn_export, self.btn_xlsx, self.btn_pdf): b_.setMinimumHeight(28)
         left.addWidget(g2)
 
@@ -705,7 +790,7 @@ class MainWindow(QMainWindow):
         self.btn_estop.setObjectName("estop")
         def _estop(on):
             setattr(self.eng.sim.sup, "estop", on)
-            self.btn_estop.setText("E-STOP ACTIVE  (press to release)" if on else T("estop"))
+            self.btn_estop.setText(("E-STOP ACTIVE  (press to release)" if SET["lang"] == "en" else "الطوارئ شغالة (اضغط للإلغاء)") if on else T("estop"))
         self.btn_estop.toggled.connect(_estop)
         l4.addWidget(self.btn_estop)
         self.chk_drive = QCheckBox(T("drive"))
@@ -714,6 +799,27 @@ class MainWindow(QMainWindow):
         self.chk_drive.toggled.connect(lambda on: setattr(self.eng, "drive", on))
         l4.addWidget(self.chk_drive)
         left.addWidget(g4)
+        g6 = QGroupBox(T("cond"))
+        l6 = QVBoxLayout(g6)
+        self.cmb_fault = QComboBox()
+        self.cmb_fault.addItems([T(f) for f in FAULTS])
+        self.cmb_fault.setCurrentIndex(FAULTS.index(self._fault))
+        self.cmb_fault.currentIndexChanged.connect(self._on_fault)
+        l6.addWidget(self.cmb_fault)
+        self.chk_obj = QCheckBox(T("object"))
+        self.chk_obj.setChecked(True)
+        self.chk_obj.toggled.connect(self._on_object)
+        l6.addWidget(self.chk_obj)
+        self.lbl_lim = QLabel()
+        l6.addWidget(self.lbl_lim)
+        self.sl_lim = QSlider(Qt.Horizontal)
+        self.sl_lim.setRange(30, 100)
+        self.sl_lim.setValue(100)
+        self.sl_lim.setMinimumHeight(24)
+        self.sl_lim.valueChanged.connect(self._on_limit)
+        l6.addWidget(self.sl_lim)
+        left.addWidget(g6)
+        left.addWidget(g2e)
         g5 = QGroupBox(T("pid_live"))
         l5 = QGridLayout(g5)
         l5.setVerticalSpacing(4)
@@ -729,7 +835,7 @@ class MainWindow(QMainWindow):
             l5.addWidget(lab, 2 * r_, 0)
             l5.addWidget(sl, 2 * r_ + 1, 0)
             self.pid_lbl[nm] = lab; self.pid_sl[nm] = (sl, hi)
-        b_pid = QPushButton("Reset gains to default")
+        b_pid = QPushButton("Reset gains to default" if SET["lang"] == "en" else "رجوع للقيم الأصلية")
         b_pid.clicked.connect(self._reset_gains)
         l5.addWidget(b_pid, 6, 0)
         left.addWidget(g5)
@@ -808,7 +914,8 @@ class MainWindow(QMainWindow):
         right = QVBoxLayout()
         right_w = QWidget(); right_w.setLayout(right); right_w.setFixedWidth(364)
         body.addWidget(right_w, 0)
-        gg = QGroupBox(T("gauge_force") + " / " + T("gauge_q") + " / " + T("quality"))
+        gg = QGroupBox()
+        gg.setStyleSheet("QGroupBox{margin-top:4px; padding-top:2px;}")
         lg = QVBoxLayout(gg)
         self.bar_f = QProgressBar()
         self.bar_f.setRange(0, 1100)
@@ -827,7 +934,7 @@ class MainWindow(QMainWindow):
         self.table.verticalHeader().setVisible(False)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setFixedWidth(340)
-        self.table.setColumnWidth(1, 120)
+        self.table.setColumnWidth(1, 150)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Fixed)
         self.rows = ["source", "control signal", "sampling rate fs [Hz]", "window quality", "probability Relaxed", "probability Focused",
                      "probability Sleepy", "confidence", "supervisor mode", "EMG command [0-1]", "reference closure [%]", "closure [%]",
@@ -838,10 +945,14 @@ class MainWindow(QMainWindow):
             self.table.setItem(i, 1, QTableWidgetItem("-"))
         right.addWidget(self.table, 1)
         self.setStatusBar(QStatusBar())
+        self.statusBar().addPermanentWidget(QLabel(T("keys")))
         bw = QWidget()
         bw.setLayout(body)
         tabs = self.tabs = QTabWidget()
         tabs.addTab(bw, T("tab_live"))
+        tabs.addTab(self._actuators_tab(), T("tab_act"))
+        tabs.addTab(self._board_tab(), T("tab_board"))
+        tabs.addTab(self._runs_tab(), T("tab_runs"))
         tabs.addTab(self._results_tab(), T("tab_results"))
         ab = QLabel(about_html())
         ab.setWordWrap(True)
@@ -850,7 +961,253 @@ class MainWindow(QMainWindow):
         tabs.addTab(ab, T("tab_about"))
         v.addWidget(tabs, 1)
 
-    # ------------------------------------------------------------------ V11 additions
+    # ------------------------------------------------------------------ test conditions
+    def _on_fault(self, i: int) -> None:
+        self._fault = FAULTS[max(0, i)]
+        self.eng.set_fault(self._fault)
+        self._console_add("fault: " + TXT["en"][self._fault])
+
+    def _on_object(self, on: bool) -> None:
+        self.eng.sim.plant.object_present = on
+        self._console_add("object placed in the hand" if on else "object removed")
+
+    def _on_limit(self, percent: int) -> None:
+        lim = self.eng.params.N_limit = self._limit_default * percent / 100.0
+        self.lbl_lim.setText(f"{T('flimit')}: {lim:.1f} N")
+        self.hf.set_ydata([lim, lim])
+
+    # ------------------------------------------------------------------ page "Actuators"
+    def _style_axes(self, fig, axes) -> None:
+        th = TH()
+        fig.patch.set_facecolor(th["plot_bg"])
+        for a in axes:
+            a.set_facecolor(th["plot_bg"])
+            a.grid(alpha=.3)
+            a.tick_params(colors=th["fg"])
+            for lb in (a.xaxis.label, a.yaxis.label, a.title):
+                lb.set_color(th["fg"])
+            for sp in a.spines.values():
+                sp.set_color(th["grid"])
+
+    def _actuators_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        self.tab_act = QTableWidget(0, 7)
+        self.tab_act.setHorizontalHeaderLabels(["Actuator", "Travel [mm]", "Goal [mm]", "Closure [%]", "Fingertip [N]", "Actuator [N]", "Voltage [V]"])
+        self.tab_act.verticalHeader().setVisible(False)
+        self.tab_act.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tab_act.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tab_act.verticalHeader().setDefaultSectionSize(38)
+        self.fig2 = Figure(figsize=(6, 6), tight_layout=True)
+        self.ax2 = list(self.fig2.subplots(3, 1))
+        self.canvas2 = FigureCanvas(self.fig2)
+        lay.addWidget(self.tab_act, 5)
+        lay.addWidget(self.canvas2, 6)
+        return w
+
+    def _setup_actuators(self) -> None:
+        names = self.eng.params.actuators
+        self.tab_act.setRowCount(len(names))
+        for i, n in enumerate(names):
+            for k in range(7):
+                it = QTableWidgetItem(n if k == 0 else "-")
+                it.setTextAlignment(Qt.AlignCenter if k else Qt.AlignVCenter | Qt.AlignLeft)
+                self.tab_act.setItem(i, k, it)
+            self.tab_act.item(i, 0).setForeground(QColor(ACT_COLORS[i]))
+        for a, yl in zip(self.ax2, ("travel [mm]", "fingertip force [N]", "voltage [V]")):
+            a.clear()
+            a.set_ylabel(yl)
+        self.ax2[2].set_xlabel("time [s]")
+        self.ln2 = [[a.plot([], [], color=ACT_COLORS[i], lw=1.2, label=n)[0] for i, n in enumerate(names)] for a in self.ax2]
+        self._style_axes(self.fig2, self.ax2)
+        self.ax2[0].legend(fontsize=8, ncol=len(names), loc="lower center", bbox_to_anchor=(0.5, 1.0), facecolor=TH()["plot_bg"], labelcolor=TH()["fg"], framealpha=.6)
+        self.ax2[0].set_ylim(0, 1.05 * float(self.eng.params.stroke.max()))
+        self.ax2[2].set_ylim(-13, 13)
+
+    def _update_actuators(self) -> None:
+        e = self.eng
+        s, v = e.sim.plant, e.sim
+        clo = e.params.closure(s.s)
+        for i in range(len(e.params.actuators)):
+            for k, x in enumerate((f"{s.s[i]:.1f}", f"{v.ctrl.ref[i]:.1f}", f"{clo[i]:.0f}", f"{s.tip_force[i]:.2f}", f"{s.rod_force[i]:.1f}", f"{v.V[i]:+.1f}"), 1):
+                self.tab_act.item(i, k).setText(x)
+        n = int(SET["hist"] / (2 * DT))
+        if self.full["t"]:
+            from itertools import islice
+            tail = lambda d: np.asarray(list(islice(reversed(d), n)))[::-1]      # noqa: E731
+            t = tail(self.full["t"])
+            for a, lns, key in zip(self.ax2, self.ln2, "SNV"):
+                y = tail(self.full[key])
+                for i, ln in enumerate(lns):
+                    ln.set_data(t, y[:, i])
+                a.set_xlim(max(0.0, t[-1] - SET["hist"]), max(SET["hist"], t[-1]))
+            self.ax2[1].set_ylim(0, max(1.4 * self.eng.params.N_limit, 1.2 * float(tail(self.full["N"]).max())))
+        self.canvas2.draw_idle()
+
+    # ------------------------------------------------------------------ page "ESP32"
+    def _board_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QHBoxLayout(w)
+        left = QVBoxLayout()
+        self.lbl_board = QLabel(T("board_off"))
+        self.lbl_board.setAlignment(Qt.AlignCenter)
+        self.lbl_board.setWordWrap(True)
+        self.lbl_board.setMinimumHeight(44)
+        self.lbl_board.setStyleSheet("background:#6b7280; color:white; font-weight:700; border-radius:8px; padding:6px;")
+        left.addWidget(self.lbl_board)
+        self.tab_board = QTableWidget(5, 3)
+        self.tab_board.setHorizontalHeaderLabels(["Actuator", "Position [mm]", "Force [N]"])
+        self.tab_board.verticalHeader().setVisible(False)
+        self.tab_board.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tab_board.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        left.addWidget(self.tab_board, 1)
+        self.chk_pc = QCheckBox(T("send_pc"))
+        self.chk_pc.setToolTip("The board follows the classifier of the PC instead of its own classifier. It returns to its own after 2.5 s without a new state.")
+        self.chk_pc.toggled.connect(lambda on: None if on else self._board_send("auto"))
+        left.addWidget(self.chk_pc)
+        lay.addLayout(left, 5)
+        right = QVBoxLayout()
+        g = QGroupBox(T("board_cmd"))
+        gl = QGridLayout(g)
+        gl.setContentsMargins(12, 14, 12, 12)
+        for i, (txt, cmd) in enumerate((("Save open position", "cal open"), ("Save closed position", "cal close"), ("Calibrate EMG", "cal emg"), ("Run", "run"), ("E-STOP", "estop"), ("Help", "help"))):
+            b = QPushButton(txt)
+            b.setMinimumHeight(34)
+            if cmd == "estop":
+                b.setStyleSheet("background:#dc2626; color:white; font-weight:700;")
+            b.clicked.connect(lambda _=False, c=cmd: self._board_send(c))
+            gl.addWidget(b, i // 3, i % 3)
+        self.ed_cmd = QLineEdit()
+        self.ed_cmd.setPlaceholderText("jog 1 4 200    |    cal force 2 1.0")
+        self.ed_cmd.returnPressed.connect(self._board_line)
+        gl.addWidget(self.ed_cmd, 2, 0, 1, 2)
+        b = QPushButton(T("send"))
+        b.clicked.connect(self._board_line)
+        gl.addWidget(b, 2, 2)
+        right.addWidget(g)
+        right.addWidget(QLabel(T("board_msg")))
+        self.board_log = QPlainTextEdit()
+        self.board_log.setReadOnly(True)
+        right.addWidget(self.board_log, 1)
+        lay.addLayout(right, 6)
+        return w
+
+    def _board_send(self, cmd: str) -> None:
+        if self.src_serial and not self.src_serial.error:
+            self.src_serial.send(cmd)
+            self.board_log.appendPlainText("> " + cmd)
+        else:
+            self.statusBar().showMessage(T("board_off"))
+
+    def _board_line(self) -> None:
+        if self.ed_cmd.text().strip():
+            self._board_send(self.ed_cmd.text().strip())
+            self.ed_cmd.clear()
+
+    def _update_board(self) -> None:
+        src = self.src_serial
+        st = src.status if src and not src.error else {}
+        while src and src.messages:
+            self.board_log.appendPlainText(src.messages.popleft())
+        if not st:
+            self.lbl_board.setText(T("board_off"))
+            self.lbl_board.setStyleSheet("background:#6b7280; color:white; font-weight:700; border-radius:8px; padding:6px;")
+            return
+        col = "#0d9488" if st["mode"].startswith("GRASP") else "#16a34a" if st["mode"] == "OPEN" else "#dc2626"
+        self.lbl_board.setText(f"{st['mode']}      |      battery {st['battery']:.1f} V      |      on for {st['t']:.0f} s")
+        self.lbl_board.setStyleSheet(f"background:{col}; color:white; font-weight:700; border-radius:8px; padding:6px;")
+        names = self.eng.params.actuators
+        self.tab_board.setRowCount(len(st["pos"]))
+        for i, (x, f) in enumerate(zip(st["pos"], st["force"])):
+            for k, v in enumerate((names[i] if len(names) == len(st["pos"]) else f"actuator {i + 1}", f"{x:.1f}", f"{f:.2f}")):
+                self.tab_board.setItem(i, k, QTableWidgetItem(v))
+
+    # ------------------------------------------------------------------ page "Runs"
+    RUN_COLS = ("No.", "Time", "Device", "Signal", "Condition", "Duration [s]", "Grasps", "Time to contact [s]", "Peak fingertip [N]", "Peak actuator [N]", "Longest release [s]")
+
+    def _runs_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        h = QHBoxLayout()
+        h.addWidget(QLabel(T("runs_hint")), 1)
+        for txt, fn in ((T("save_table"), self._save_runs), (T("clear"), self._clear_runs)):
+            b = QPushButton(txt)
+            b.clicked.connect(lambda _=False, f=fn: f())
+            h.addWidget(b)
+        lay.addLayout(h)
+        self.tab_runs = QTableWidget(0, len(self.RUN_COLS))
+        self.tab_runs.setHorizontalHeaderLabels(self.RUN_COLS)
+        self.tab_runs.verticalHeader().setVisible(False)
+        self.tab_runs.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tab_runs.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tab_runs.setSelectionMode(QAbstractItemView.MultiSelection)
+        self.tab_runs.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tab_runs.itemSelectionChanged.connect(self._compare_runs)
+        lay.addWidget(self.tab_runs, 4)
+        self.fig3 = Figure(figsize=(9, 4), tight_layout=True)
+        self.ax3 = list(self.fig3.subplots(1, 2))
+        self.canvas3 = FigureCanvas(self.fig3)
+        lay.addWidget(self.canvas3, 5)
+        for r in self.runs:
+            self._runs_row(r)
+        self._compare_runs()
+        return w
+
+    def _runs_row(self, r: dict) -> None:
+        i = self.tab_runs.rowCount()
+        self.tab_runs.insertRow(i)
+        for k, v in enumerate(r["row"]):
+            it = QTableWidgetItem(str(v))
+            it.setTextAlignment(Qt.AlignCenter)
+            self.tab_runs.setItem(i, k, it)
+
+    def _metrics(self) -> dict:
+        h = self.full
+        return run_metrics(*(np.asarray(h[k]) for k in ("t", "q", "F", "N", "P")), list(h["mode"]), self.eng.params.N_limit, self.eng.params.F0)
+
+    def _store_run(self) -> None:
+        """Add the run that just ended to the page "Runs"."""
+        h, seen = self.full, self._seen
+        self._seen = {}
+        if len(h["t"]) < 3.0 / (2 * DT):
+            return
+        m = self._metrics()
+        rel = [v for _, v in m["release"]]
+        ctl = list(dict.fromkeys(c for c, _ in seen))
+        cond = list(dict.fromkeys(c for _, c in seen if c != "normal"))
+        row = (len(self.runs) + 1, time.strftime("%H:%M:%S"), self.eng.params.name, " then ".join(ctl), ", ".join(cond) or "normal", f"{m['duration']:.1f}", m["grasps"],
+               f"{np.mean(m['close']):.2f}" if m["close"] else "-", f"{m['peak_F']:.2f}", f"{m['peak_P']:.1f}", f"{max(rel):.2f}" if rel else "-")
+        self.runs.append({"row": row, "t": np.asarray(h["t"])[::5], "q": np.asarray(h["q"])[::5], "F": np.asarray(h["F"])[::5]})
+        self._runs_row(self.runs[-1])
+
+    def _compare_runs(self) -> None:
+        sel = sorted({i.row() for i in self.tab_runs.selectedIndexes()})
+        for a, yl, ti in zip(self.ax3, ("closure [%]", "mean fingertip force [N]"), ("Closure", "Fingertip force")):
+            a.clear()
+            a.set_ylabel(yl); a.set_xlabel("time [s]"); a.set_title(ti)
+        for k, i in enumerate(sel[:5]):
+            r = self.runs[i]
+            for a, key in zip(self.ax3, "qF"):
+                a.plot(r["t"], r[key], color=ACT_COLORS[k], lw=1.2, label=f"run {r['row'][0]}: {r['row'][3]}, {r['row'][4]}")
+        self._style_axes(self.fig3, self.ax3)
+        if sel:
+            self.ax3[0].legend(fontsize=8, facecolor=TH()["plot_bg"], labelcolor=TH()["fg"])
+        self.canvas3.draw_idle()
+
+    def _save_runs(self, path=None) -> None:
+        p = self._export_paths("csv", path)
+        if p is None or not self.runs:
+            return
+        with open(p, "w", newline="", encoding="utf-8") as fh:
+            csv.writer(fh).writerows([self.RUN_COLS, *(r["row"] for r in self.runs)])
+        self.statusBar().showMessage(T("exported", p=p))
+
+    def _clear_runs(self) -> None:
+        self.runs.clear()
+        self.tab_runs.setRowCount(0)
+        self._compare_runs()
+
+    # ------------------------------------------------------------------ gains, control signal, results
     def _set_gain(self, name, val, lab, nm) -> None:
         setattr(self.eng.sim.ctrl.pid, name, val)
         lab.setText(f"{nm} = {val:.2f} V" + {"Kp": "/mm", "Ki": "/(mm s)", "Kd": " s/mm"}[nm])
@@ -886,7 +1243,7 @@ class MainWindow(QMainWindow):
 
     def _on_effort(self, v: int) -> None:
         self.eng.sim.effort = v / 100.0
-        self.lbl_emg.setText(f"{T('effort')}: {v} %")
+        self.lbl_emg.setText(f"{T('effort')}: {v}\u00a0%")
 
     def _load_cad_frames(self):
         d = HERE / CASES[self.case]["frames"]
@@ -1003,7 +1360,6 @@ class MainWindow(QMainWindow):
             self.demo = None
 
     def _export(self) -> None:
-        import csv
         out = OUT_BASE / "exports" / time.strftime("run_%Y%m%d_%H%M%S")
         out.mkdir(parents=True, exist_ok=True)
         h = self.full
@@ -1016,9 +1372,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(T("exported", p=out))
         self._console_add(T("exported", p=out))
 
-
     def _export_paths(self, kind: str, path):
-        from PyQt5.QtWidgets import QFileDialog
         out = OUT_BASE / "exports"; out.mkdir(parents=True, exist_ok=True)
         default = str(out / (time.strftime("run_%Y%m%d_%H%M%S") + "." + kind))
         if path is None:
@@ -1039,10 +1393,15 @@ class MainWindow(QMainWindow):
         from openpyxl.drawing.image import Image as XImage
         p = self._export_paths("xlsx", path)
         if p is None: return
-        h = self.full; wb = Workbook(); ws = wb.active; ws.title = "Data"
-        ws.append(["t_s", "closure_percent", "reference_percent", "grip_force_N", "actuator_force_N", "emg_command"])
-        for row in zip(*[list(h[k]) for k in ("t", "q", "ref", "F", "R", "U")]): ws.append([float(x) for x in row])
-        for c in "ABCDEF": ws.column_dimensions[c].width = 14
+        from openpyxl.styles import Font, PatternFill
+        h = self.full; wb = Workbook(); ws = wb.active; ws.title = "Data"; names = self.eng.params.actuators
+        ws.append(["t_s", "closure_percent", "reference_percent", "grip_force_N", "actuator_force_N", "emg_command", "mode", "eeg_state",
+                   *(f"{q} {n}" for q in ("travel_mm", "fingertip_N", "voltage_V") for n in names)])
+        for row in zip(*[list(h[k]) for k in ("t", "q", "ref", "F", "R", "U", "mode", "state", "S", "N", "V")]):
+            ws.append([*(round(float(x), 4) for x in row[:6]), row[6], row[7], *(round(float(x), 3) for a in row[8:] for x in a)])
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="0F766E"); ws.column_dimensions[c.column_letter].width = 17
+        ws.freeze_panes = "B2"
         sm = wb.create_sheet("Summary")
         for r in self._summary_rows(): sm.append(list(r))
         sm.column_dimensions["A"].width = 30; sm.column_dimensions["B"].width = 44
@@ -1050,137 +1409,70 @@ class MainWindow(QMainWindow):
         pl = wb.create_sheet("Plots"); img = XImage(str(png)); img.width, img.height = 640, 640; pl.add_image(img, "A1")
         wb.save(p); self.statusBar().showMessage(T("exported", p=p)); self._console_add(T("exported", p=p))
 
-    def _export_pdf(self, path=None) -> None:
-        """One-page run report (all data of the run) + one page explaining how to run and test the project."""
-        from reportlab.lib.pagesizes import A4
-        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-        from reportlab.lib import colors
-        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RImage
-        from matplotlib.figure import Figure as MFig
-        from matplotlib.backends.backend_agg import FigureCanvasAgg
-        opt = {"uni": True, "fac": True, "dep": False, "cad": True, "plots": True, "events": True}
-        if path is None:
-            dlg = QDialog(self); dlg.setWindowTitle("PDF report options"); lay_ = QVBoxLayout(dlg)
-            lay_.addWidget(QLabel("<b>Choose what goes into the report</b>"))
-            boxes = {}
-            for k_, txt_ in (("uni", "University logo"), ("fac", "Faculty logo"),
-                             ("plots", "Signal plots (EEG, position, force)"), ("cad", "CAD result view"), ("events", "Event log")):
-                cb_ = QCheckBox(txt_); cb_.setChecked(True); boxes[k_] = cb_; lay_.addWidget(cb_)
-            bb_ = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb_.accepted.connect(dlg.accept); bb_.rejected.connect(dlg.reject); lay_.addWidget(bb_)
-            if dlg.exec_() != QDialog.Accepted: return
-            opt = {k_: b_.isChecked() for k_, b_ in boxes.items()}
-        p = self._export_paths("pdf", path)
-        if p is None: return
-        cp = CASES[self.case]; h = self.full; e = self.eng
-        t = np.array(h["t"], float); q = np.array(h["q"], float); F = np.array(h["F"], float); R = np.array(h["R"], float)
-        ref = np.array(h["ref"], float); U = np.array(h["U"], float)
-        # ---- events parsed from the console (state changes, supervisor modes, E-STOP)
+    def _report_dialog(self):
+        """Ask for the names, the notes and the sections of the report. Returns the sections or None (cancelled)."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(T("export_pdf"))
+        dlg.setMinimumWidth(460)
+        f = QFormLayout(dlg)
+        ed = {}
+        for key, txt in (("operator", "Operator"), ("subject", "Subject code (no names)"), ("reviewer", "Reviewed by")):
+            ed[key] = QLineEdit(SESSION[key])
+            f.addRow(txt, ed[key])
+        notes = QPlainTextEdit(SESSION["notes"])
+        notes.setMaximumHeight(90)
+        f.addRow("Notes", notes)
+        boxes = {}
+        for key, txt in (("logos", "University and faculty logos"), ("plots", "Signals of the run"), ("cad", "Device views (CAD)"), ("events", "Event log"), ("sign", "Signature fields")):
+            boxes[key] = QCheckBox(txt)
+            boxes[key].setChecked(True)
+            f.addRow(boxes[key])
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(dlg.accept)
+        bb.rejected.connect(dlg.reject)
+        f.addRow(bb)
+        if dlg.exec_() != QDialog.Accepted:
+            return None
+        SESSION.update({k: e.text().strip() for k, e in ed.items()}, notes=notes.toPlainText().strip())
+        return {k: b.isChecked() for k, b in boxes.items()}
+
+    def _events(self) -> list:
         ev = []
         for ln in self.console.toPlainText().splitlines():
             m = re.match(r"\[\s*([0-9.]+) s\]\s*(.*)", ln)
-            if m and "Exported to" not in m.group(2): ev.append((float(m.group(1)), m.group(2)))
-        st_t = [(tt, m_[len("EEG state: "):]) for tt, m_ in ev if m_.startswith("EEG state: ") and m_[len("EEG state: "):] != "-"]
-        dur = {}
-        for i_, (tt, nm) in enumerate(st_t):
-            t_end = st_t[i_ + 1][0] if i_ + 1 < len(st_t) else (float(t[-1]) if t.size else tt)
-            dur[nm] = dur.get(nm, 0.0) + max(0.0, t_end - tt)
-        # ---- figure (own wide figure, all signals of the run)
-        fg = MFig(figsize=(8.4, 4.0), dpi=130); FigureCanvasAgg(fg)
-        ax = fg.subplots(3, 1, sharex=False)
-        eeg = np.fromiter(self.eeg, float) if self.eeg else np.array([])
-        if self._control() == "EMG" or (not eeg.size and self._control() != "EEG"):
-            if t.size: ax[0].plot(t, U, lw=.8, color="#d97706")
-            ax[0].axhline(EmgController.ON, color="#16a34a", ls=":", lw=.8); ax[0].axhline(EmgController.OFF, color="#dc2626", ls=":", lw=.8)
-            ax[0].set_ylabel("EMG [0-1]"); ax[0].set_title("EMG command (simulated; dotted: close and open thresholds)", fontsize=8)
-        else:
-            if eeg.size: ax[0].plot(np.arange(eeg.size) / e.fs, eeg, lw=.6, color="#111827")
-            ax[0].set_ylabel("EEG [V]"); ax[0].set_title("EEG signal (last %d s shown)" % EEG_SHOW_S, fontsize=8)
-        if t.size:
-            ax[1].plot(t, ref, "k--", lw=.8, label="reference"); ax[1].plot(t, q, color=cp["color"], label="closure")
-            ax[1].axhline(100, color="gray", ls=":", lw=.7)
-            ax[2].plot(t, F, color="#dc2626", label="grip force [N]"); ax[2].axhline(e.params.N_limit, color="gray", ls=":", lw=.7)
-            if self._control() != "EEG": ax[2].plot(t, U * e.params.N_limit, color="#d97706", lw=.8, label="EMG command (1 = force limit)")
-            for tt, nm in st_t:
-                for a_ in ax[1:]: a_.axvline(tt, color="#f59e0b", lw=.6, alpha=.7)
-        ax[1].set_ylabel("closure [%]"); ax[1].legend(fontsize=6, ncol=2, loc="upper right")
-        ax[2].set_ylabel("force [N]"); ax[2].set_xlabel("time [s]  (orange lines = state changes)"); ax[2].legend(fontsize=6, ncol=2, loc="upper right")
-        for a_ in ax: a_.grid(alpha=.3); a_.tick_params(labelsize=7); a_.yaxis.label.set_size(8)
-        fg.tight_layout(); png = p.with_suffix(".plots.png"); fg.savefig(png, dpi=130)
-        # ---- tables
-        st = getSampleStyleSheet(); sm = ParagraphStyle("sm", parent=st["Normal"], fontSize=7.5, leading=9)
-        h1 = ParagraphStyle("h1", parent=st["Title"], fontSize=14, leading=17, spaceAfter=2)
-        h3 = ParagraphStyle("h3", parent=st["Heading3"], fontSize=9.5, spaceBefore=4, spaceAfter=2)
-        src = self.cmb_src.currentText(); rec = self.cmb_rec.currentText() if self.cmb_src.currentIndex() == 0 else "-"
-        info = [("Device", CASE_NAMES[self.case]["en"]), ("Date", time.strftime("%Y-%m-%d %H:%M:%S")), ("Control signal", self._control()), ("Data source", src), ("Recording", rec),
-                ("Sampling rate fs [Hz]", round(float(e.fs), 1)), ("Samples / duration", f"{t.size} / {round(float(t[-1]), 2) if t.size else 0} s"),
-                ("PID Kp / Ki / Kd", f"{e.sim.ctrl.pid.kp:.2f} / {e.sim.ctrl.pid.ki:.2f} / {e.sim.ctrl.pid.kd:.3f}"), ("Supervisor mode (last)", e.mode)]
-        def pk(a): return round(float(a.max()), 4) if a.size else 0
-        hold = F > 0.1 * (F.max() if F.size and F.max() > 0 else 1)
-        res = [("Peak closure [%]", pk(q)), ("Peak grip force [N]", pk(F)),
-               ("Mean grip force while holding [N]", round(float(F[hold].mean()), 3) if hold.any() else 0), ("Peak actuator force [N]", pk(R)),
-               ("Final closure [%]", round(float(q[-1]), 2) if q.size else 0),
-               ("Mean tracking error [%]", round(float(np.abs(ref - q).mean()), 2) if q.size else 0),
-               ("State changes", len(st_t)), ("Time per state [s]", ", ".join(f"{k} {v:.1f}" for k, v in dur.items()) or "-")]
-        def mk(rows, w):
-            tb = Table([[Paragraph(str(a), sm), Paragraph(str(b), sm)] for a, b in rows], colWidths=w)
-            tb.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), .3, colors.grey), ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#e5e7eb")),
-                                    ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5)]))
-            return tb
-        top = Table([[mk(info, [82, 118]), mk(res, [88, 112])]], colWidths=[262, 262])
-        top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-        cad = None
-        # ---- logos header
-        import io as _io, base64 as _b64
-        from reportlab.lib.utils import ImageReader
-        logos = []
-        for key_, stem_ in (("uni", "university_logo"), ("fac", "faculty_logo")):
-            if opt[key_] and stem_ in LOGOS_B64:
-                ir = ImageReader(_io.BytesIO(_b64.b64decode(LOGOS_B64[stem_]))); iw, ih = ir.getSize()
-                logos.append(RImage(_io.BytesIO(_b64.b64decode(LOGOS_B64[stem_])), width=48 * iw / ih, height=48))
-        title_p = [Paragraph(PROJECT_TITLE, h1), Paragraph("Technical report", ParagraphStyle("c", parent=sm, alignment=1))]
-        if logos:
-            cells = [logos[0] if len(logos) > 0 else "", title_p, logos[-1] if len(logos) > 1 else ""]
-            if len(logos) == 2: cells = [logos[0], title_p, logos[1]]
-            hd = Table([cells], colWidths=[90, 344, 90]); hd.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (0, 0), (0, 0), "LEFT"), ("ALIGN", (2, 0), (2, 0), "RIGHT")]))
-            el = [hd]
-        else:
-            el = title_p[:]
-        el += [Spacer(1, 4), Paragraph("1. Run information and results", h3), top]
-        if opt["plots"]:
-            el += [Paragraph("2. Signals of the run", h3), RImage(str(png), width=524, height=524 * 4.0 / 8.4)]
-        cad2 = None
-        if opt["cad"] and getattr(self, "cad_frames", None):
-            try:
-                k = self._frame_index(float(q.max()) if q.size else 0.0)
-                cad = p.with_suffix(".cad.png"); self.cad_frames[k].save(str(cad))
-                cad2 = p.with_suffix(".cad0.png"); self.cad_frames[0].save(str(cad2))
-                from PIL import Image as PImage, ImageChops
-                ims = [PImage.open(c_).convert("RGB") for c_ in (cad2, cad)]        # same crop for both views, without the white margin
-                bb = [ImageChops.difference(m_, PImage.new("RGB", m_.size, "white")).point(lambda v: 255 * (v > 12)).getbbox() or (0, 0, *m_.size) for m_ in ims]
-                bb = (min(b[0] for b in bb), min(b[1] for b in bb), max(b[2] for b in bb), max(b[3] for b in bb))
-                for m_, c_ in zip(ims, (cad2, cad)): m_.crop(bb).save(c_)
-                w0, h0 = bb[2] - bb[0], bb[3] - bb[1]
-                chh = min(130, 240 * h0 / max(1, w0)); cw = chh * w0 / max(1, h0)
-                ct = Table([[RImage(str(cad2), width=cw, height=chh), RImage(str(cad), width=cw, height=chh)],
-                            [Paragraph("Open", ParagraphStyle("cc", parent=sm, alignment=1)),
-                             Paragraph("At the peak of this run (closure %.0f %%)" % (float(q.max()) if q.size else 0.0), ParagraphStyle("cc2", parent=sm, alignment=1))]],
-                           colWidths=[262, 262])
-                ct.setStyle(TableStyle([("ALIGN", (0, 0), (-1, -1), "CENTER"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
-                el += [Paragraph("3. CAD result view", h3), ct]
-            except Exception:
-                cad = None
-        if opt["events"]:
-            lines = [l.replace("&", "&amp;").replace("<", "&lt;") for l in self.console.toPlainText().splitlines() if "Exported to" not in l][-12:]
-            half = (len(lines) + 1) // 2
-            if lines:
-                et = Table([[[Paragraph(l, sm) for l in lines[:half]], [Paragraph(l, sm) for l in lines[half:]]]], colWidths=[262, 262])
-                et.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-                el += [Paragraph("4. Event log", h3), et]
-        SimpleDocTemplate(str(p), pagesize=A4, leftMargin=34, rightMargin=34, topMargin=28, bottomMargin=24).build(el)
-        png.unlink(missing_ok=True)
-        for c_ in (cad, cad2):
-            if c_: c_.unlink(missing_ok=True)
-        self.statusBar().showMessage(T("exported", p=p)); self._console_add(T("exported", p=p))
+            if m and "Exported to" not in ln and T("exported", p="") not in ln:
+                ev.append((float(m.group(1)), m.group(2)))
+        return ev
+
+    def _export_pdf(self, path=None) -> None:
+        """Run report, 2 or 3 pages (software/eegbio/report.py)."""
+        import base64
+        if len(self.full["t"]) < 3:
+            self.statusBar().showMessage(T("ready"))
+            return
+        opt = self._report_dialog() if path is None else {}
+        if opt is None:
+            return
+        p = self._export_paths("pdf", path)
+        if p is None:
+            return
+        e, h, pid = self.eng, self.full, self.eng.sim.ctrl.pid
+        src = self.cmb_src.currentIndex()
+        d = Path(HERE) / CASES[self.case]["frames"]
+        fr = sorted(d.glob("f*.png")) if d.exists() else []
+        cond = list(dict.fromkeys(c for _, c in self._seen if c != "normal")) or ["Normal, no fault"]
+        data = {k: np.asarray(h[k]) for k in ("t", "q", "ref", "F", "N", "P", "S", "V", "U")}
+        now = time.localtime()
+        data.update(report_no=time.strftime(f"RR-C{self.case}-%Y%m%d-%H%M%S", now), date=time.strftime("%d %B %Y, %H:%M", now), title=PROJECT_TITLE,
+                    institution=[INFO["University"], INFO["Faculty"] + ", " + INFO["Department"], INFO["Course"]],
+                    logos=[base64.b64decode(LOGOS_B64[k]) for k in ("university_logo", "faculty_logo")], color=CASES[self.case]["color"], device=CASE_NAMES[self.case]["en"].split(" (")[0],
+                    control=e.control, source=TXT["en"][f"src{src}"], recording=self.cmb_rec.currentText() if src == 0 else "-", version=f"Application {VERSION}",
+                    gains=f"{pid.kp:.2f} V/mm, {pid.ki:.2f} V/(mm s), {pid.kd:.2f} V s/mm", fs=float(e.fs), mode=list(h["mode"]), state=list(h["state"]), eeg=np.asarray(self.eeg_full),
+                    emg_on=EmgController.ON, emg_off=EmgController.OFF, actuators=e.params.actuators, stroke=e.params.stroke, force_limit=e.params.N_limit, force_stall=e.params.F0,
+                    views=[fr[0], fr[self._frame_index(float(data["q"].max()))]] if fr else None, events=self._events(), conditions=", ".join(cond), **SESSION)
+        build_report(p, data, opt)
+        self.statusBar().showMessage(T("exported", p=p))
+        self._console_add(T("exported", p=p))
 
     # ------------------------------------------------------------------ source handling
     def _refresh_recordings(self) -> None:
@@ -1204,12 +1496,15 @@ class MainWindow(QMainWindow):
         self._reset()
 
     def _reset(self) -> None:
+        self._store_run()
         self.running = False
         if self.src_serial:
             self.src_serial.stop_ev.set()
             self.src_serial = None
         self.eng.reset(37.0)
         self.eeg.clear()
+        self.eeg_full.clear()
+        self._prev = (None, None, None)
         for d in (*self.hist.values(), *self.full.values()):
             d.clear()
         self.rec, self.rec_i = None, 0
@@ -1244,7 +1539,7 @@ class MainWindow(QMainWindow):
             self.serial_buf.clear()
             self.src_serial = SerialSource(self.ed_port.text().strip(), int(self.cmb_baud.currentText()), self.serial_buf)
             self.src_serial.start()
-            self.eng.reset(250.0 if self.cmb_baud.currentText() == "115200" else 37.0)
+            self.eng.reset(SerialSource.FS_EEG / SerialSource.EVERY if self.cmb_baud.currentText() == "115200" else 37.0)
             self.eeg = deque(maxlen=int(EEG_SHOW_S * self.eng.fs))
             self.statusBar().showMessage(T("connecting", p=self.ed_port.text()))
         self.running = True
@@ -1262,10 +1557,21 @@ class MainWindow(QMainWindow):
         self.eng.manual(state, lost)
 
     # ------------------------------------------------------------------ main tick
+    def _condition(self) -> str:
+        c = [TXT["en"][self._fault]] if self._fault != "f_none" else []
+        if not self.chk_obj.isChecked():
+            c.append("No object")
+        return ", ".join(c) or "normal"
+
     def _log(self, e: Engine) -> None:
+        self._seen[(e.control, self._condition())] = True
         h = self.hist
         for k, v in (("t", e.t), ("q", e.closure), ("ref", e.reference), ("F", e.grip), ("R", e.rod_force), ("U", e.emg_u)):
             h[k].append(v)
+            self.full[k].append(v)
+        pl = e.sim.plant
+        for k, v in (("N", pl.tip_force.copy()), ("P", pl.rod_force.copy()), ("S", pl.s.copy()), ("V", np.array(e.sim.V, float)), ("mode", e.mode),
+                     ("state", STATE_NAMES.get(e.last.state if e.last is not None else None, "-"))):
             self.full[k].append(v)
         while h["t"] and h["t"][0] < e.t - SET["hist"]:
             for d in h.values():
@@ -1286,6 +1592,7 @@ class MainWindow(QMainWindow):
                 if chunk.size:
                     e.feed(chunk)
                     self.eeg.extend(chunk)
+                    self.eeg_full.extend(chunk)
                 if self.rec_i >= self.rec.n:
                     self.running = False
                     self.statusBar().showMessage(T("rec_done"))
@@ -1301,20 +1608,30 @@ class MainWindow(QMainWindow):
                     if chunk:
                         e.feed(chunk)
                         self.eeg.extend(chunk)
+                        self.eeg_full.extend(chunk)
                         self.statusBar().showMessage(T("live_n", n=len(chunk)))
+                    if self.chk_pc.isChecked() and e.last is not None and e.last.state is not None and not e.last.signal_lost and e.last is not getattr(self, "_sent", None):
+                        self._sent = e.last
+                        self.src_serial.send(f"state {e.last.state}")
             self._demo_step()
             e.advance(TICK_MS / 1000.0 * speed, self._log)
         self._update_values()
         self.tick_n += 1
         if self.tick_n % PLOT_EVERY == 0:
-            self._update_plots()
+            self._update_board()
+            if self.tabs.currentIndex() == 1:
+                self._update_actuators()
+            else:
+                self._update_plots()
 
     def _update_values(self) -> None:
         e = self.eng
         d = e.last
         st = d.state if d is not None else None
         name = STATE_NAMES.get(st, "-")
-        self.badge.set_state(name, STATE_COLORS.get(st, "#6b7280"), e.mode)
+        self.badge.set_state(name, "#b91c1c" if e.mode in ("E-STOP", "SENSOR-FAULT", "SIGNAL-LOST", "WATCHDOG") else
+                             ("#0d9488" if e.mode.startswith("GRASP") else "#6b7280") if e.control == "EMG" else STATE_COLORS.get(st, "#6b7280"),
+                             e.mode, e.emg_u if e.control == "EMG" else None)
         pr = d.proba if d is not None else {}
         vals = {
             "source": self.cmb_src.currentText(), "sampling rate fs [Hz]": f"{e.fs:.1f}",
@@ -1333,7 +1650,7 @@ class MainWindow(QMainWindow):
         for i, r in enumerate(self.rows):
             self.table.item(i, 1).setText(vals[r])
         cp = e.cp
-        self.bar_f.setFormat(f"{e.grip:.1f} N")
+        self.bar_f.setFormat(f"{T('gauge_force')} {e.grip:.1f} N")
         self.bar_q.setFormat(f"{T('gauge_q')} {min(100.0, max(0.0, e.closure)):.0f} %")
         self.bar_f.setValue(int(max(0.0, min(cp["fax"], e.grip)) * 100))
         self.bar_q.setValue(int(max(0.0, min(100.0, e.closure)) * 10))
@@ -1364,6 +1681,8 @@ class MainWindow(QMainWindow):
             lo, hi = float(y.min()), float(y.max())
             pad = max(0.02, 0.1 * (hi - lo))
             self.axE.set_ylim(lo - pad, hi + pad)
+        else:
+            self.lE.set_data([], [])
         if h["t"]:
             t = np.fromiter(h["t"], float)
             self.lU.set_data(t, np.fromiter(h["U"], float))

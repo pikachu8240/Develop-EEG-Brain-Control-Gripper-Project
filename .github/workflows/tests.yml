@@ -15,6 +15,7 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: |
+          sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libdbus-1-3 libfontconfig1
           pip install -r 08_GUI/software/requirements.txt pytest
       - name: Run unit tests
         working-directory: 08_GUI
