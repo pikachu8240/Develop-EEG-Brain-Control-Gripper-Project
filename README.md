@@ -68,7 +68,9 @@ Many people cannot use one hand: after a stroke the hand is often weak or stiff 
 | Close command to contact | 4.0 s | 0.6 s |
 | What the simulation shows | Slow and gentle; helps a hand with moderate muscle tone | Fast; the thumb limits the grip |
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/02_grasp.png" alt="Case 2: the prosthetic hand holding a cylinder of 40 mm." width="760"><br><sub><b>Fig. 3.</b> Case 2: the prosthetic hand holding a cylinder of 40 mm.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/01_worn_open.png" alt="Case 1: the hand exoskeleton on the hand, drawn schematically from the published HERO pictures." width="760"><br><sub><b>Fig. 3.</b> Case 1: the hand exoskeleton on the hand, drawn schematically from the published HERO pictures.</sub></p>
+
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/02_grasp.png" alt="Case 2: the prosthetic hand holding a cylinder of 40 mm." width="760"><br><sub><b>Fig. 4.</b> Case 2: the prosthetic hand holding a cylinder of 40 mm.</sub></p>
 
 ### Why both signals work for both users
 
@@ -166,23 +168,23 @@ Which folders belong to which case is listed in **[CASES_MAP.md](CASES_MAP.md)**
 
 The EEG acquisition chain is the only part built by the team: **electrodes, AD620, TL072, ADS1115, Arduino**. The photographs below were taken on the bench during construction and testing.
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/analog_stage_on_bench_card.jpg" alt="The analog stage on a breadboard (AD620 and TL072) on the lab bench, connected with crocodile leads to the test instruments." width="620"><br><sub><b>Fig. 4.</b> The analog stage on a breadboard (AD620 and TL072) on the lab bench, connected with crocodile leads to the test instruments.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/analog_stage_on_bench_card.jpg" alt="The analog stage on a breadboard (AD620 and TL072) on the lab bench, connected with crocodile leads to the test instruments." width="620"><br><sub><b>Fig. 5.</b> The analog stage on a breadboard (AD620 and TL072) on the lab bench, connected with crocodile leads to the test instruments.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/power_supply_and_breadboard_card.jpg" alt="The analog stage next to the bench power supply that provides the dual supply rails." width="760"><br><sub><b>Fig. 5.</b> The analog stage next to the bench power supply that provides the dual supply rails.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/power_supply_and_breadboard_card.jpg" alt="The analog stage next to the bench power supply that provides the dual supply rails." width="760"><br><sub><b>Fig. 6.</b> The analog stage next to the bench power supply that provides the dual supply rails.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/function_generator_10Hz_card.jpg" alt="A function generator set to 10 Hz, used as a known test input for the front end." width="760"><br><sub><b>Fig. 6.</b> A function generator set to 10 Hz, used as a known test input for the front end.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/function_generator_10Hz_card.jpg" alt="A function generator set to 10 Hz, used as a known test input for the front end." width="760"><br><sub><b>Fig. 7.</b> A function generator set to 10 Hz, used as a known test input for the front end.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/scope_sine_input_card.jpg" alt="The oscilloscope shows the clean 10 Hz sine used as the input signal." width="620"><br><sub><b>Fig. 7.</b> The oscilloscope shows the clean 10 Hz sine used as the input signal.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/scope_sine_input_card.jpg" alt="The oscilloscope shows the clean 10 Hz sine used as the input signal." width="620"><br><sub><b>Fig. 8.</b> The oscilloscope shows the clean 10 Hz sine used as the input signal.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/oscilloscope_sine_test_card.jpg" alt="The oscilloscope (full view) measuring the sine at the front end during the test; the measured frequency and amplitude appear on the right of the screen." width="760"><br><sub><b>Fig. 8.</b> The oscilloscope (full view) measuring the sine at the front end during the test; the measured frequency and amplitude appear on the right of the screen.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/oscilloscope_sine_test_card.jpg" alt="The oscilloscope (full view) measuring the sine at the front end during the test; the measured frequency and amplitude appear on the right of the screen." width="760"><br><sub><b>Fig. 9.</b> The oscilloscope (full view) measuring the sine at the front end during the test; the measured frequency and amplitude appear on the right of the screen.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_wiring_top_card.jpg" alt="Top view of the analog stage wiring on the breadboard." width="760"><br><sub><b>Fig. 9.</b> Top view of the analog stage wiring on the breadboard.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_wiring_top_card.jpg" alt="Top view of the analog stage wiring on the breadboard." width="760"><br><sub><b>Fig. 10.</b> Top view of the analog stage wiring on the breadboard.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_arduino_ads1115_card.jpg" alt="The complete acquisition board: Arduino, the ADS1115 converter module and the analog stage, wired on two breadboards." width="760"><br><sub><b>Fig. 10.</b> The complete acquisition board: Arduino, the ADS1115 converter module and the analog stage, wired on two breadboards.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_arduino_ads1115_card.jpg" alt="The complete acquisition board: Arduino, the ADS1115 converter module and the analog stage, wired on two breadboards." width="760"><br><sub><b>Fig. 11.</b> The complete acquisition board: Arduino, the ADS1115 converter module and the analog stage, wired on two breadboards.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_with_keyboard_card.jpg" alt="The same board next to the laptop that receives the serial stream." width="760"><br><sub><b>Fig. 11.</b> The same board next to the laptop that receives the serial stream.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/breadboard_with_keyboard_card.jpg" alt="The same board next to the laptop that receives the serial stream." width="760"><br><sub><b>Fig. 12.</b> The same board next to the laptop that receives the serial stream.</sub></p>
 
-<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/live_eeg_plot_card.jpg" alt="The live EEG plot on the laptop screen during a recording session." width="760"><br><sub><b>Fig. 12.</b> The live EEG plot on the laptop screen during a recording session.</sub></p>
+<p align="center"><img src="02_Test_Pictures/Real_Hardware_Photos_Professional/live_eeg_plot_card.jpg" alt="The live EEG plot on the laptop screen during a recording session." width="760"><br><sub><b>Fig. 13.</b> The live EEG plot on the laptop screen during a recording session.</sub></p>
 
 The photographs show the real front end being tested with a known sine first and then used to record EEG.
 
@@ -190,15 +192,15 @@ The photographs show the real front end being tested with a known sine first and
 
 The analog front end was also simulated in Proteus ([`01_Hardware/Proteus_Circuit`](01_Hardware/Proteus_Circuit)). The schematic shows the AD620 and TL072 stages with the analysis graphs; the oscilloscope window shows four channels at different nodes of the chain.
 
-<p align="center"><img src="01_Hardware/Proteus_Circuit/Circuit_Design.PNG" alt="Proteus schematic of the analog front end." width="860"><br><sub><b>Fig. 13.</b> Proteus schematic of the analog front end.</sub></p>
+<p align="center"><img src="01_Hardware/Proteus_Circuit/Circuit_Design.PNG" alt="Proteus schematic of the analog front end." width="860"><br><sub><b>Fig. 14.</b> Proteus schematic of the analog front end.</sub></p>
 
-<p align="center"><img src="01_Hardware/Proteus_Circuit/Simulation.PNG" alt="Proteus digital oscilloscope during the simulation (four channels at different nodes)." width="860"><br><sub><b>Fig. 14.</b> Proteus digital oscilloscope during the simulation (four channels at different nodes).</sub></p>
+<p align="center"><img src="01_Hardware/Proteus_Circuit/Simulation.PNG" alt="Proteus digital oscilloscope during the simulation (four channels at different nodes)." width="860"><br><sub><b>Fig. 15.</b> Proteus digital oscilloscope during the simulation (four channels at different nodes).</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/03_sensing_chain.png" alt="The sensing chain from electrode to numbers." width="860"><br><sub><b>Fig. 15.</b> The sensing chain from electrode to numbers.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/03_sensing_chain.png" alt="The sensing chain from electrode to numbers." width="860"><br><sub><b>Fig. 16.</b> The sensing chain from electrode to numbers.</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/04_frontend_bode.png" alt="Simulated frequency response of the analog front end: it passes the EEG band and rejects out-of-band interference." width="860"><br><sub><b>Fig. 16.</b> Simulated frequency response of the analog front end: it passes the EEG band and rejects out-of-band interference.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/04_frontend_bode.png" alt="Simulated frequency response of the analog front end: it passes the EEG band and rejects out-of-band interference." width="860"><br><sub><b>Fig. 17.</b> Simulated frequency response of the analog front end: it passes the EEG band and rejects out-of-band interference.</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/05_frontend_signals.png" alt="Signals at the front-end stages in simulation." width="860"><br><sub><b>Fig. 17.</b> Signals at the front-end stages in simulation.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/05_frontend_signals.png" alt="Signals at the front-end stages in simulation." width="860"><br><sub><b>Fig. 18.</b> Signals at the front-end stages in simulation.</sub></p>
 
 ### Firmware
 
@@ -218,9 +220,9 @@ The recommended sensor is the MyoWare 2.0 [[17]](docs/REFERENCES.md#ref-17): it 
 - At 37 Hz the 50 Hz mains interference **aliases to 13 Hz**, inside the EEG alpha and beta range.
 - Voltages were printed with two decimals, giving **10 mV steps**, although one ADS1115 step is 0.125 mV.
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/data_audit.png" alt="Data audit of the recordings: sampling rate, duration and signal properties per recording." width="860"><br><sub><b>Fig. 18.</b> Data audit of the recordings: sampling rate, duration and signal properties per recording.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/data_audit.png" alt="Data audit of the recordings: sampling rate, duration and signal properties per recording." width="860"><br><sub><b>Fig. 19.</b> Data audit of the recordings: sampling rate, duration and signal properties per recording.</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/02_spectrogram_182556.png" alt="Recording 182556: signal and spectrogram with the 13 Hz alias of the mains interference." width="860"><br><sub><b>Fig. 19.</b> Recording 182556: signal and spectrogram with the 13 Hz alias of the mains interference.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/02_spectrogram_182556.png" alt="Recording 182556: signal and spectrogram with the 13 Hz alias of the mains interference." width="860"><br><sub><b>Fig. 20.</b> Recording 182556: signal and spectrogram with the 13 Hz alias of the mains interference.</sub></p>
 
 **Python modules** in [`08_GUI/software/eegbio`](08_GUI/software/eegbio):
 
@@ -237,9 +239,9 @@ The recommended sensor is the MyoWare 2.0 [[17]](docs/REFERENCES.md#ref-17): it 
 
 The features are the relative band powers, the engagement index, Hjorth parameters [[31]](docs/REFERENCES.md#ref-31), zero-crossing rate and kurtosis; the power spectrum uses Welch's method [[30]](docs/REFERENCES.md#ref-30) and the engagement index follows [[29]](docs/REFERENCES.md#ref-29).
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/06_data_cleaning_examples.png" alt="Examples of data cleaning on a recording." width="860"><br><sub><b>Fig. 20.</b> Examples of data cleaning on a recording.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/06_data_cleaning_examples.png" alt="Examples of data cleaning on a recording." width="860"><br><sub><b>Fig. 21.</b> Examples of data cleaning on a recording.</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/10_cleaning_study.png" alt="Cleaning study: effect of each cleaning variant on the cluster structure (black bars: the deployed pipeline). Notch filtering at 13 Hz shrinks the cluster gap." width="860"><br><sub><b>Fig. 21.</b> Cleaning study: effect of each cleaning variant on the cluster structure (black bars: the deployed pipeline). Notch filtering at 13 Hz shrinks the cluster gap.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/10_cleaning_study.png" alt="Cleaning study: effect of each cleaning variant on the cluster structure (black bars: the deployed pipeline). Notch filtering at 13 Hz shrinks the cluster gap." width="860"><br><sub><b>Fig. 22.</b> Cleaning study: effect of each cleaning variant on the cluster structure (black bars: the deployed pipeline). Notch filtering at 13 Hz shrinks the cluster gap.</sub></p>
 
 The cleaning study shows that **part of the pseudo-label structure comes from mains interference and session differences**, not only from brain state. This is why the classification result below is reported as self-consistency.
 
@@ -247,15 +249,15 @@ The cleaning study shows that **part of the pseudo-label structure comes from ma
 
 Three classes (Sleepy 1,853, Focused 303 and Relaxed 150 windows) were defined by k-means clustering because the recordings carry no ground-truth labels. A Random Forest on the 13 features reproduces them with **98.4 % accuracy** (balanced accuracy 97.5 %, macro-F1 0.966) when whole recordings are held out (5-fold GroupKFold), against 80.4 % for the majority baseline and 13.6 % for the original voltage rule.
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/01_example_windows_per_state.png" alt="Example EEG windows for each state." width="860"><br><sub><b>Fig. 22.</b> Example EEG windows for each state.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/01_example_windows_per_state.png" alt="Example EEG windows for each state." width="860"><br><sub><b>Fig. 23.</b> Example EEG windows for each state.</sub></p>
 
-<p align="center"><img src="11_Results/01_Classification/00_classifier_evaluation_overview.png" alt="Classifier evaluation overview." width="860"><br><sub><b>Fig. 23.</b> Classifier evaluation overview.</sub></p>
+<p align="center"><img src="11_Results/01_Classification/00_classifier_evaluation_overview.png" alt="Classifier evaluation overview." width="860"><br><sub><b>Fig. 24.</b> Classifier evaluation overview.</sub></p>
 
-<p align="center"><img src="11_Results/01_Classification/01_confusion_matrix_random_forest.png" alt="Confusion matrix of the Random Forest, leave-recordings-out (counts and row percentages)." width="860"><br><sub><b>Fig. 24.</b> Confusion matrix of the Random Forest, leave-recordings-out (counts and row percentages).</sub></p>
+<p align="center"><img src="11_Results/01_Classification/01_confusion_matrix_random_forest.png" alt="Confusion matrix of the Random Forest, leave-recordings-out (counts and row percentages)." width="860"><br><sub><b>Fig. 25.</b> Confusion matrix of the Random Forest, leave-recordings-out (counts and row percentages).</sub></p>
 
-<p align="center"><img src="11_Results/01_Classification/04_feature_importance.png" alt="Feature importance: which of the 13 features the Random Forest relies on." width="860"><br><sub><b>Fig. 25.</b> Feature importance: which of the 13 features the Random Forest relies on.</sub></p>
+<p align="center"><img src="11_Results/01_Classification/04_feature_importance.png" alt="Feature importance: which of the 13 features the Random Forest relies on." width="860"><br><sub><b>Fig. 26.</b> Feature importance: which of the 13 features the Random Forest relies on.</sub></p>
 
-<p align="center"><img src="11_Results/04_Data_and_Signals/pseudo_label_by_recording.png" alt="Pseudo-labels by recording: some recordings are classified as one state throughout, which shows the session effect." width="860"><br><sub><b>Fig. 26.</b> Pseudo-labels by recording: some recordings are classified as one state throughout, which shows the session effect.</sub></p>
+<p align="center"><img src="11_Results/04_Data_and_Signals/pseudo_label_by_recording.png" alt="Pseudo-labels by recording: some recordings are classified as one state throughout, which shows the session effect." width="860"><br><sub><b>Fig. 27.</b> Pseudo-labels by recording: some recordings are classified as one state throughout, which shows the session effect.</sub></p>
 
 The trained model is in [`08_GUI/software/models`](08_GUI/software/models). The MATLAB port uses a simpler nearest-centroid classifier exported from the Python model.
 
@@ -263,7 +265,7 @@ The trained model is in [`08_GUI/software/models`](08_GUI/software/models). The 
 
 No EMG was recorded in this project. The signal is generated from a muscle activation, band-limited noise, mains interference and the published gain and envelope filter of the MyoWare 2.0 sensor. The user calibrates once: rest, then one maximum contraction. The normalised envelope closes the hand above 0.20 for 0.25 s and opens it below 0.12.
 
-<p align="center"><img src="11_Results/06_EMG/01_emg_signal_chain_case1.png" alt="EMG chain of Case 1 (simulated): activation, electrode signal, envelope, and the close command (shaded). A short twitch and a cable artefact do not close the hand." width="860"><br><sub><b>Fig. 27.</b> EMG chain of Case 1 (simulated): activation, electrode signal, envelope, and the close command (shaded). A short twitch and a cable artefact do not close the hand.</sub></p>
+<p align="center"><img src="11_Results/06_EMG/01_emg_signal_chain_case1.png" alt="EMG chain of Case 1 (simulated): activation, electrode signal, envelope, and the close command (shaded). A short twitch and a cable artefact do not close the hand." width="860"><br><sub><b>Fig. 28.</b> EMG chain of Case 1 (simulated): activation, electrode signal, envelope, and the close command (shaded). A short twitch and a cable artefact do not close the hand.</sub></p>
 
 | Result (simulation) | Case 1 | Case 2 |
 |---|---|---|
@@ -271,9 +273,9 @@ No EMG was recorded in this project. The signal is generated from a muscle activ
 | Decision delay at that level | 0.42 s | 0.58 s |
 | False closings in 200 rest trials | 0 | 0 |
 
-<p align="center"><img src="11_Results/06_EMG/02_emg_detection_case1.png" alt="Detection rate and decision delay against the strength of the contraction, Case 1 (simulated EMG)." width="860"><br><sub><b>Fig. 28.</b> Detection rate and decision delay against the strength of the contraction, Case 1 (simulated EMG).</sub></p>
+<p align="center"><img src="11_Results/06_EMG/02_emg_detection_case1.png" alt="Detection rate and decision delay against the strength of the contraction, Case 1 (simulated EMG)." width="860"><br><sub><b>Fig. 29.</b> Detection rate and decision delay against the strength of the contraction, Case 1 (simulated EMG).</sub></p>
 
-<p align="center"><img src="11_Results/06_EMG/02_emg_detection_case2.png" alt="The same for Case 2 (simulated EMG)." width="860"><br><sub><b>Fig. 29.</b> The same for Case 2 (simulated EMG).</sub></p>
+<p align="center"><img src="11_Results/06_EMG/02_emg_detection_case2.png" alt="The same for Case 2 (simulated EMG)." width="860"><br><sub><b>Fig. 30.</b> The same for Case 2 (simulated EMG).</sub></p>
 
 ## 10. Control and safety supervisor
 
@@ -283,17 +285,17 @@ No EMG was recorded in this project. The signal is generated from a muscle activ
 
 **Force limit.** The reference of each actuator stops moving when its fingertip reaches the limit (3 N in Case 1, 7 N in Case 2). With EMG, a stronger contraction allows more force.
 
-<p align="center"><img src="11_Results/02_Control/02_step_response.png" alt="Closing without an object: reference and position of the middle-finger actuator of both devices." width="860"><br><sub><b>Fig. 30.</b> Closing without an object: reference and position of the middle-finger actuator of both devices.</sub></p>
+<p align="center"><img src="11_Results/02_Control/02_step_response.png" alt="Closing without an object: reference and position of the middle-finger actuator of both devices." width="860"><br><sub><b>Fig. 31.</b> Closing without an object: reference and position of the middle-finger actuator of both devices.</sub></p>
 
-<p align="center"><img src="11_Results/02_Control/03_gain_robustness.png" alt="Robustness to the PID gains: tracking error and peak fingertip force." width="860"><br><sub><b>Fig. 31.</b> Robustness to the PID gains: tracking error and peak fingertip force.</sub></p>
+<p align="center"><img src="11_Results/02_Control/03_gain_robustness.png" alt="Robustness to the PID gains: tracking error and peak fingertip force." width="860"><br><sub><b>Fig. 32.</b> Robustness to the PID gains: tracking error and peak fingertip force.</sub></p>
 
 ### Safety verification
 
 Fifteen checks were run for each device ([`run_simulations.py`](10_Mechatronics_Simulation/run_simulations.py), [`safety_checks.csv`](10_Mechatronics_Simulation/safety_checks.csv)). **29 of 30 passed.**
 
-<p align="center"><img src="11_Results/03_Safety/01_safety_table.png" alt="Safety checks of both devices with the measured values." width="860"><br><sub><b>Fig. 32.</b> Safety checks of both devices with the measured values.</sub></p>
+<p align="center"><img src="11_Results/03_Safety/01_safety_table.png" alt="Safety checks of both devices with the measured values." width="860"><br><sub><b>Fig. 33.</b> Safety checks of both devices with the measured values.</sub></p>
 
-<p align="center"><img src="11_Results/03_Safety/02_safety_scenarios.png" alt="E-STOP, detached electrode and cut cable while the user keeps contracting the muscle: the hand opens every time." width="860"><br><sub><b>Fig. 33.</b> E-STOP, detached electrode and cut cable while the user keeps contracting the muscle: the hand opens every time.</sub></p>
+<p align="center"><img src="11_Results/03_Safety/02_safety_scenarios.png" alt="E-STOP, detached electrode and cut cable while the user keeps contracting the muscle: the hand opens every time." width="860"><br><sub><b>Fig. 34.</b> E-STOP, detached electrode and cut cable while the user keeps contracting the muscle: the hand opens every time.</sub></p>
 
 **The failed check.** On an object five times stiffer than the design value, the prosthetic hand reaches a short force peak of **20.7 N** (criterion: 10.5 N). The linkage turns a small rod movement into a large fingertip movement, so the force rises faster than the controller can react. A real hand would need soft fingertip pads, a lower closing speed near the object, and a current limit in the motor driver.
 
@@ -312,15 +314,25 @@ The device is **HERO** (*Hand Exoskeleton for Rehabilitation Objectives*) by Ara
 | Actuators and electronics | About 1.4 kg, worn on the leg |
 | Material cost | About US$ 125 |
 
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/04_authors_photos.png" alt="HERO on the body and on the hand: open, half closed and closed (photographs by the authors, CC BY-NC-SA 4.0)." width="620"><br><sub><b>Fig. 35.</b> HERO on the body and on the hand: open, half closed and closed (photographs by the authors, CC BY-NC-SA 4.0).</sub></p>
+
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/02_top_view.png" alt="HERO glove before mounting: flat parts with the cable guides (CAD by R. S. Araujo, CC BY-NC-SA 4.0)." width="620"><br><sub><b>Fig. 36.</b> HERO glove before mounting: flat parts with the cable guides (CAD by R. S. Araujo, CC BY-NC-SA 4.0).</sub></p>
+
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/03_actuator.png" alt="One linear actuator: motor, screw, nut and guide (CAD by R. S. Araujo, CC BY-NC-SA 4.0)." width="620"><br><sub><b>Fig. 37.</b> One linear actuator: motor, screw, nut and guide (CAD by R. S. Araujo, CC BY-NC-SA 4.0).</sub></p>
+
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/05_worn_grasp.png" alt="Schematic: the glove closes the hand on a cylinder of 40 mm." width="760"><br><sub><b>Fig. 38.</b> Schematic: the glove closes the hand on a cylinder of 40 mm.</sub></p>
+
+<p align="center"><img src="03_CAD_SolidWorks/Case1_Hand_Exoskeleton/Images/07_palm_side_EMG.png" alt="Schematic, palm side: the EMG sensor added in this project (orange) over the finger flexors." width="620"><br><sub><b>Fig. 39.</b> Schematic, palm side: the EMG sensor added in this project (orange) over the finger flexors.</sub></p>
+
 ### Simulation results
 
-<p align="center"><img src="11_Results/07_Case1_Exoskeleton/01_mechanics.png" alt="Mechanics of the exoskeleton: pull force, force needed for free closing, joint angles and finger pose." width="860"><br><sub><b>Fig. 34.</b> Mechanics of the exoskeleton: pull force, force needed for free closing, joint angles and finger pose.</sub></p>
+<p align="center"><img src="11_Results/07_Case1_Exoskeleton/01_mechanics.png" alt="Mechanics of the exoskeleton: pull force, force needed for free closing, joint angles and finger pose." width="860"><br><sub><b>Fig. 40.</b> Mechanics of the exoskeleton: pull force, force needed for free closing, joint angles and finger pose.</sub></p>
 
-<p align="center"><img src="11_Results/07_Case1_Exoskeleton/02_closed_loop_eeg.png" alt="Case 1 driven by the real EEG recording 182556 (simulated exoskeleton)." width="860"><br><sub><b>Fig. 35.</b> Case 1 driven by the real EEG recording 182556 (simulated exoskeleton).</sub></p>
+<p align="center"><img src="11_Results/07_Case1_Exoskeleton/02_closed_loop_eeg.png" alt="Case 1 driven by the real EEG recording 182556 (simulated exoskeleton)." width="860"><br><sub><b>Fig. 41.</b> Case 1 driven by the real EEG recording 182556 (simulated exoskeleton).</sub></p>
 
-<p align="center"><img src="11_Results/07_Case1_Exoskeleton/03_closed_loop_emg.png" alt="Case 1 driven by simulated EMG: three contractions of different strength." width="860"><br><sub><b>Fig. 36.</b> Case 1 driven by simulated EMG: three contractions of different strength.</sub></p>
+<p align="center"><img src="11_Results/07_Case1_Exoskeleton/03_closed_loop_emg.png" alt="Case 1 driven by simulated EMG: three contractions of different strength." width="860"><br><sub><b>Fig. 42.</b> Case 1 driven by simulated EMG: three contractions of different strength.</sub></p>
 
-<p align="center"><img src="11_Results/07_Case1_Exoskeleton/04_eeg_emg_fusion.png" alt="Case 1 with a tired muscle: EMG alone opens after 9.4 s, EEG and EMG together hold for 20.2 s." width="860"><br><sub><b>Fig. 37.</b> Case 1 with a tired muscle: EMG alone opens after 9.4 s, EEG and EMG together hold for 20.2 s.</sub></p>
+<p align="center"><img src="11_Results/07_Case1_Exoskeleton/04_eeg_emg_fusion.png" alt="Case 1 with a tired muscle: EMG alone opens after 9.4 s, EEG and EMG together hold for 20.2 s." width="860"><br><sub><b>Fig. 43.</b> Case 1 with a tired muscle: EMG alone opens after 9.4 s, EEG and EMG together hold for 20.2 s.</sub></p>
 
 | Quantity | EEG (real recording) | EMG (simulated) |
 |---|---|---|
@@ -333,17 +345,17 @@ The device is **HERO** (*Hand Exoskeleton for Rehabilitation Objectives*) by Ara
 
 The hand is a CAD assembly of 49 parts ([`Assem1.STEP`](03_CAD_SolidWorks/Case2_Prosthetic_Hand/Original_Assembly/Assem1.STEP)). Its geometry was not changed. This project separated and named the parts, worked out the mechanism from the pin positions, and added what a user with a forearm amputation needs: **a socket, an EMG pod, and a box for the battery and the electronics**.
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/01_open.png" alt="Case 2 with forearm shell, socket and electronics box, open hand." width="860"><br><sub><b>Fig. 38.</b> Case 2 with forearm shell, socket and electronics box, open hand.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/01_open.png" alt="Case 2 with forearm shell, socket and electronics box, open hand." width="860"><br><sub><b>Fig. 44.</b> Case 2 with forearm shell, socket and electronics box, open hand.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/06_finger_linkage.png" alt="Finger linkage: one actuator bends three joints in a fixed relation." width="860"><br><sub><b>Fig. 39.</b> Finger linkage: one actuator bends three joints in a fixed relation.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/06_finger_linkage.png" alt="Finger linkage: one actuator bends three joints in a fixed relation." width="860"><br><sub><b>Fig. 45.</b> Finger linkage: one actuator bends three joints in a fixed relation.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/04_inside_actuators.png" alt="View into the palm: five linear actuators and the thumb servo." width="860"><br><sub><b>Fig. 40.</b> View into the palm: five linear actuators and the thumb servo.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/04_inside_actuators.png" alt="View into the palm: five linear actuators and the thumb servo." width="860"><br><sub><b>Fig. 46.</b> View into the palm: five linear actuators and the thumb servo.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/07_thumb_opposition.png" alt="The servo turns the thumb by about 50° into opposition." width="860"><br><sub><b>Fig. 41.</b> The servo turns the thumb by about 50° into opposition.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/07_thumb_opposition.png" alt="The servo turns the thumb by about 50° into opposition." width="860"><br><sub><b>Fig. 47.</b> The servo turns the thumb by about 50° into opposition.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/03_palm_side_EMG.png" alt="Palm side with the EMG pod (orange lid) over the residual finger flexors." width="860"><br><sub><b>Fig. 42.</b> Palm side with the EMG pod (orange lid) over the residual finger flexors.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/03_palm_side_EMG.png" alt="Palm side with the EMG pod (orange lid) over the residual finger flexors." width="860"><br><sub><b>Fig. 48.</b> Palm side with the EMG pod (orange lid) over the residual finger flexors.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/05_exploded.png" alt="Exploded view." width="860"><br><sub><b>Fig. 43.</b> Exploded view.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Images/05_exploded.png" alt="Exploded view." width="860"><br><sub><b>Fig. 49.</b> Exploded view.</sub></p>
 
 | Property | Value |
 |---|---|
@@ -353,23 +365,23 @@ The hand is a CAD assembly of 49 parts ([`Assem1.STEP`](03_CAD_SolidWorks/Case2_
 | Highest fingertip force | 19 to 26 N for the fingers, 8.3 N for the thumb |
 | Files | 59 parts as STEP and STL, two assemblies (open, grasp), four drawing sheets |
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D1_Overall.png" alt="Drawing D1: overall dimensions." width="860"><br><sub><b>Fig. 44.</b> Drawing D1: overall dimensions.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D1_Overall.png" alt="Drawing D1: overall dimensions." width="860"><br><sub><b>Fig. 50.</b> Drawing D1: overall dimensions.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D2_Finger_Linkage.png" alt="Drawing D2: pin distances of every finger and joint angles of the index finger." width="860"><br><sub><b>Fig. 45.</b> Drawing D2: pin distances of every finger and joint angles of the index finger.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D2_Finger_Linkage.png" alt="Drawing D2: pin distances of every finger and joint angles of the index finger." width="860"><br><sub><b>Fig. 51.</b> Drawing D2: pin distances of every finger and joint angles of the index finger.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D3_Section_EMG.png" alt="Drawing D3: section through the socket at the EMG site." width="860"><br><sub><b>Fig. 46.</b> Drawing D3: section through the socket at the EMG site.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D3_Section_EMG.png" alt="Drawing D3: section through the socket at the EMG site." width="860"><br><sub><b>Fig. 52.</b> Drawing D3: section through the socket at the EMG site.</sub></p>
 
-<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D4_BOM_Mass.png" alt="Drawing D4: parts list and mass estimate." width="860"><br><sub><b>Fig. 47.</b> Drawing D4: parts list and mass estimate.</sub></p>
+<p align="center"><img src="03_CAD_SolidWorks/Case2_Prosthetic_Hand/Drawings/D4_BOM_Mass.png" alt="Drawing D4: parts list and mass estimate." width="860"><br><sub><b>Fig. 53.</b> Drawing D4: parts list and mass estimate.</sub></p>
 
 ### Simulation results
 
-<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/01_mechanics.png" alt="Mechanics of the prosthetic hand: linkage positions, joint angles, actuator line and highest contact force." width="860"><br><sub><b>Fig. 48.</b> Mechanics of the prosthetic hand: linkage positions, joint angles, actuator line and highest contact force.</sub></p>
+<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/01_mechanics.png" alt="Mechanics of the prosthetic hand: linkage positions, joint angles, actuator line and highest contact force." width="860"><br><sub><b>Fig. 54.</b> Mechanics of the prosthetic hand: linkage positions, joint angles, actuator line and highest contact force.</sub></p>
 
-<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/02_closed_loop_eeg.png" alt="Case 2 driven by the real EEG recording 182556 (simulated hand)." width="860"><br><sub><b>Fig. 49.</b> Case 2 driven by the real EEG recording 182556 (simulated hand).</sub></p>
+<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/02_closed_loop_eeg.png" alt="Case 2 driven by the real EEG recording 182556 (simulated hand)." width="860"><br><sub><b>Fig. 55.</b> Case 2 driven by the real EEG recording 182556 (simulated hand).</sub></p>
 
-<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/03_closed_loop_emg.png" alt="Case 2 driven by simulated EMG of the residual forearm." width="860"><br><sub><b>Fig. 50.</b> Case 2 driven by simulated EMG of the residual forearm.</sub></p>
+<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/03_closed_loop_emg.png" alt="Case 2 driven by simulated EMG of the residual forearm." width="860"><br><sub><b>Fig. 56.</b> Case 2 driven by simulated EMG of the residual forearm.</sub></p>
 
-<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/04_eeg_emg_fusion.png" alt="Case 2 with a tired muscle: EMG alone opens after 12.4 s, EEG and EMG together hold for 22.6 s." width="860"><br><sub><b>Fig. 51.</b> Case 2 with a tired muscle: EMG alone opens after 12.4 s, EEG and EMG together hold for 22.6 s.</sub></p>
+<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/04_eeg_emg_fusion.png" alt="Case 2 with a tired muscle: EMG alone opens after 12.4 s, EEG and EMG together hold for 22.6 s." width="860"><br><sub><b>Fig. 57.</b> Case 2 with a tired muscle: EMG alone opens after 12.4 s, EEG and EMG together hold for 22.6 s.</sub></p>
 
 | Quantity | EEG (real recording) | EMG (simulated) |
 |---|---|---|
@@ -378,7 +390,7 @@ The hand is a CAD assembly of 49 parts ([`Assem1.STEP`](03_CAD_SolidWorks/Case2_
 | Peak rod force (limit 45 N) | 44.4 N | 44.5 N |
 | Release after the E-STOP | 0.28 s | 0.28 s |
 
-<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/05_multichannel_eeg.png" alt="Synthetic motor-imagery EEG: accuracy against the number of channels. The trend supports using at least eight electrodes when single grips are to be selected." width="860"><br><sub><b>Fig. 52.</b> Synthetic motor-imagery EEG: accuracy against the number of channels. The trend supports using at least eight electrodes when single grips are to be selected.</sub></p>
+<p align="center"><img src="11_Results/08_Case2_Prosthetic_Hand/05_multichannel_eeg.png" alt="Synthetic motor-imagery EEG: accuracy against the number of channels. The trend supports using at least eight electrodes when single grips are to be selected." width="860"><br><sub><b>Fig. 58.</b> Synthetic motor-imagery EEG: accuracy against the number of channels. The trend supports using at least eight electrodes when single grips are to be selected.</sub></p>
 
 ## 13. Mathematical model
 
@@ -406,17 +418,17 @@ There is one folder per case and signal, and **one single file per folder** that
 
 The code uses no toolboxes. It was run in **GNU Octave**, not in MATLAB itself; the results agree with the Python simulation within 0.1 s and 0.1 N.
 
-<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EEG/results/01_eeg_signal_and_states.png" alt="MATLAB, EEG: real recording 182556, decided states and spectra." width="860"><br><sub><b>Fig. 53.</b> MATLAB, EEG: real recording 182556, decided states and spectra.</sub></p>
+<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EEG/results/01_eeg_signal_and_states.png" alt="MATLAB, EEG: real recording 182556, decided states and spectra." width="860"><br><sub><b>Fig. 59.</b> MATLAB, EEG: real recording 182556, decided states and spectra.</sub></p>
 
-<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EEG/results/04_closed_loop_recording.png" alt="MATLAB, Case 1 with EEG: closed loop on the recording." width="860"><br><sub><b>Fig. 54.</b> MATLAB, Case 1 with EEG: closed loop on the recording.</sub></p>
+<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EEG/results/04_closed_loop_recording.png" alt="MATLAB, Case 1 with EEG: closed loop on the recording." width="860"><br><sub><b>Fig. 60.</b> MATLAB, Case 1 with EEG: closed loop on the recording.</sub></p>
 
-<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EMG/results/04_closed_loop_emg.png" alt="MATLAB, Case 1 with EMG: closed loop." width="860"><br><sub><b>Fig. 55.</b> MATLAB, Case 1 with EMG: closed loop.</sub></p>
+<p align="center"><img src="04_MATLAB/Case1_Hand_Exoskeleton/EMG/results/04_closed_loop_emg.png" alt="MATLAB, Case 1 with EMG: closed loop." width="860"><br><sub><b>Fig. 61.</b> MATLAB, Case 1 with EMG: closed loop.</sub></p>
 
-<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EEG/results/03_hand_mechanics.png" alt="MATLAB, Case 2: mechanics of the hand." width="860"><br><sub><b>Fig. 56.</b> MATLAB, Case 2: mechanics of the hand.</sub></p>
+<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EEG/results/03_hand_mechanics.png" alt="MATLAB, Case 2: mechanics of the hand." width="860"><br><sub><b>Fig. 62.</b> MATLAB, Case 2: mechanics of the hand.</sub></p>
 
-<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EEG/results/05_safety_test.png" alt="MATLAB, Case 2 with EEG: safety test with the E-STOP and the watchdog." width="860"><br><sub><b>Fig. 57.</b> MATLAB, Case 2 with EEG: safety test with the E-STOP and the watchdog.</sub></p>
+<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EEG/results/05_safety_test.png" alt="MATLAB, Case 2 with EEG: safety test with the E-STOP and the watchdog." width="860"><br><sub><b>Fig. 63.</b> MATLAB, Case 2 with EEG: safety test with the E-STOP and the watchdog.</sub></p>
 
-<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EMG/results/04_closed_loop_emg.png" alt="MATLAB, Case 2 with EMG: closed loop." width="860"><br><sub><b>Fig. 58.</b> MATLAB, Case 2 with EMG: closed loop.</sub></p>
+<p align="center"><img src="04_MATLAB/Case2_Prosthetic_Hand/EMG/results/04_closed_loop_emg.png" alt="MATLAB, Case 2 with EMG: closed loop." width="860"><br><sub><b>Fig. 64.</b> MATLAB, Case 2 with EMG: closed loop.</sub></p>
 
 ## 15. OpenSim musculoskeletal models
 
@@ -426,17 +438,17 @@ OpenSim [[37]](docs/REFERENCES.md#ref-37) [[38]](docs/REFERENCES.md#ref-38) answ
 
 The cables do all the work. A relaxed hand needs at most 9.0 N from the actuator. With muscle tone (spasticity), **opening** is the hard movement: 17.4, 29.1 and 57.4 N at 5, 10 and 20 % tone, all within the 81.9 N of HERO.
 
-<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EEG/results/03_hand_poses.png" alt="Case 1 with EEG: the exoskeleton cable (black) moves the relaxed hand." width="860"><br><sub><b>Fig. 59.</b> Case 1 with EEG: the exoskeleton cable (black) moves the relaxed hand.</sub></p>
+<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EEG/results/03_hand_poses.png" alt="Case 1 with EEG: the exoskeleton cable (black) moves the relaxed hand." width="860"><br><sub><b>Fig. 65.</b> Case 1 with EEG: the exoskeleton cable (black) moves the relaxed hand.</sub></p>
 
-<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EEG/results/01_cable_force_and_muscle_length.png" alt="Actuator force for different muscle tone, and fibre length during closing." width="860"><br><sub><b>Fig. 60.</b> Actuator force for different muscle tone, and fibre length during closing.</sub></p>
+<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EEG/results/01_cable_force_and_muscle_length.png" alt="Actuator force for different muscle tone, and fibre length during closing." width="860"><br><sub><b>Fig. 66.</b> Actuator force for different muscle tone, and fibre length during closing.</sub></p>
 
 ### Case 1 with EMG: muscle and exoskeleton share the grip
 
 A hand with 20 % of the normal strength gives only 0.48 N at the EMG threshold; the exoskeleton raises this to up to 3.0 N. While holding, the muscle gives 34 % of the force and the exoskeleton 66 %.
 
-<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EMG/results/03_hand_poses.png" alt="Case 1 with EMG: the flexors are active (red) and the cable adds force." width="860"><br><sub><b>Fig. 61.</b> Case 1 with EMG: the flexors are active (red) and the cable adds force.</sub></p>
+<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EMG/results/03_hand_poses.png" alt="Case 1 with EMG: the flexors are active (red) and the cable adds force." width="860"><br><sub><b>Fig. 67.</b> Case 1 with EMG: the flexors are active (red) and the cable adds force.</sub></p>
 
-<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EMG/results/02_session_emg.png" alt="Activation, finger flexion, and the share of muscle and exoskeleton in the fingertip force." width="860"><br><sub><b>Fig. 62.</b> Activation, finger flexion, and the share of muscle and exoskeleton in the fingertip force.</sub></p>
+<p align="center"><img src="06_OpenSim/Case1_Hand_Exoskeleton/EMG/results/02_session_emg.png" alt="Activation, finger flexion, and the share of muscle and exoskeleton in the fingertip force." width="860"><br><sub><b>Fig. 68.</b> Activation, finger flexion, and the share of muscle and exoskeleton in the fingertip force.</sub></p>
 
 ### Case 2 with EEG: carrying the prosthesis
 
@@ -447,33 +459,33 @@ A hand with 20 % of the normal strength gives only 0.48 N at the EMG threshold; 
 | Natural arm with 0.5 kg in the hand | 4.65 N·m | 6.1 % |
 | Prosthesis with 0.5 kg in the hand | 4.03 N·m | 6.4 % |
 
-<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EEG/results/03_arm_poses.png" alt="Case 2 with EEG: arm with the CAD hand; the muscle colour shows the activation." width="860"><br><sub><b>Fig. 63.</b> Case 2 with EEG: arm with the CAD hand; the muscle colour shows the activation.</sub></p>
+<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EEG/results/03_arm_poses.png" alt="Case 2 with EEG: arm with the CAD hand; the muscle colour shows the activation." width="860"><br><sub><b>Fig. 69.</b> Case 2 with EEG: arm with the CAD hand; the muscle colour shows the activation.</sub></p>
 
-<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EEG/results/01_elbow_load.png" alt="Elbow torque, muscle effort and moment arms with and without the prosthesis." width="860"><br><sub><b>Fig. 64.</b> Elbow torque, muscle effort and moment arms with and without the prosthesis.</sub></p>
+<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EEG/results/01_elbow_load.png" alt="Elbow torque, muscle effort and moment arms with and without the prosthesis." width="860"><br><sub><b>Fig. 70.</b> Elbow torque, muscle effort and moment arms with and without the prosthesis.</sub></p>
 
 ### Case 2 with EMG: the residual muscle as a signal source
 
 The residual flexor no longer moves a joint but can still contract: 80 N at the EMG threshold, with a shortening of only 4.9 mm at full effort. Its length changes with the elbow, so the EMG should be calibrated with the elbow bent and checked with the elbow straight.
 
-<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EMG/results/03_arm_poses.png" alt="Case 2 with EMG: the residual flexors (red when active) command the hand; the socket is drawn transparent." width="860"><br><sub><b>Fig. 65.</b> Case 2 with EMG: the residual flexors (red when active) command the hand; the socket is drawn transparent.</sub></p>
+<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EMG/results/03_arm_poses.png" alt="Case 2 with EMG: the residual flexors (red when active) command the hand; the socket is drawn transparent." width="860"><br><sub><b>Fig. 71.</b> Case 2 with EMG: the residual flexors (red when active) command the hand; the socket is drawn transparent.</sub></p>
 
-<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EMG/results/01_residual_muscle.png" alt="Residual finger flexor: force, effect of the fixation length and of the elbow angle." width="860"><br><sub><b>Fig. 66.</b> Residual finger flexor: force, effect of the fixation length and of the elbow angle.</sub></p>
+<p align="center"><img src="06_OpenSim/Case2_Prosthetic_Hand/EMG/results/01_residual_muscle.png" alt="Residual finger flexor: force, effect of the fixation length and of the elbow angle." width="860"><br><sub><b>Fig. 72.</b> Residual finger flexor: force, effect of the fixation length and of the elbow angle.</sub></p>
 
 ## 16. The application
 
 [`08_GUI/start_application.py`](08_GUI/start_application.py) runs the **whole chain for both devices without any hardware** [[33]](docs/REFERENCES.md#ref-33) [[46]](docs/REFERENCES.md#ref-46) [[47]](docs/REFERENCES.md#ref-47) [[45]](docs/REFERENCES.md#ref-45). It has an English and an Arabic interface, a light and a dark theme, and one start button per device.
 
-<p align="center"><img src="docs/images/gui/01_welcome.png" alt="Welcome page." width="900"><br><sub><b>Fig. 67.</b> Welcome page.</sub></p>
+<p align="center"><img src="docs/images/gui/01_welcome.png" alt="Welcome page." width="900"><br><sub><b>Fig. 73.</b> Welcome page.</sub></p>
 
-<p align="center"><img src="docs/images/gui/02_case1_eeg.png" alt="Case 1 controlled by EEG: a real recording is replayed." width="900"><br><sub><b>Fig. 68.</b> Case 1 controlled by EEG: a real recording is replayed.</sub></p>
+<p align="center"><img src="docs/images/gui/02_case1_eeg.png" alt="Case 1 controlled by EEG: a real recording is replayed." width="900"><br><sub><b>Fig. 74.</b> Case 1 controlled by EEG: a real recording is replayed.</sub></p>
 
-<p align="center"><img src="docs/images/gui/03_case1_fusion.png" alt="Case 1 controlled by EEG and EMG together." width="900"><br><sub><b>Fig. 69.</b> Case 1 controlled by EEG and EMG together.</sub></p>
+<p align="center"><img src="docs/images/gui/03_case1_fusion.png" alt="Case 1 controlled by EEG and EMG together." width="900"><br><sub><b>Fig. 75.</b> Case 1 controlled by EEG and EMG together.</sub></p>
 
-<p align="center"><img src="docs/images/gui/04_case2_emg.png" alt="Case 2 controlled by EMG (simulated): the slider sets the muscle contraction." width="900"><br><sub><b>Fig. 70.</b> Case 2 controlled by EMG (simulated): the slider sets the muscle contraction.</sub></p>
+<p align="center"><img src="docs/images/gui/04_case2_emg.png" alt="Case 2 controlled by EMG (simulated): the slider sets the muscle contraction." width="900"><br><sub><b>Fig. 76.</b> Case 2 controlled by EMG (simulated): the slider sets the muscle contraction.</sub></p>
 
-<p align="center"><img src="docs/images/gui/05_case2_estop.png" alt="Case 2 after the E-STOP: the hand is open and stays open." width="900"><br><sub><b>Fig. 71.</b> Case 2 after the E-STOP: the hand is open and stays open.</sub></p>
+<p align="center"><img src="docs/images/gui/05_case2_estop.png" alt="Case 2 after the E-STOP: the hand is open and stays open." width="900"><br><sub><b>Fig. 77.</b> Case 2 after the E-STOP: the hand is open and stays open.</sub></p>
 
-<p align="center"><img src="docs/images/gui/06_results.png" alt="Results tab with the result figures of the project." width="900"><br><sub><b>Fig. 72.</b> Results tab with the result figures of the project.</sub></p>
+<p align="center"><img src="docs/images/gui/06_results.png" alt="Results tab with the result figures of the project." width="900"><br><sub><b>Fig. 78.</b> Results tab with the result figures of the project.</sub></p>
 
 **How to use it**
 
@@ -493,7 +505,7 @@ The residual flexor no longer moves a joint but can still contract: 80 N at the 
 | Case 2, real EEG recording | [PDF](docs/app_outputs/case2_eeg_recording/report.pdf) · [Excel](docs/app_outputs/case2_eeg_recording/run.xlsx) · [CSV](docs/app_outputs/case2_eeg_recording/run.csv) · [plots](docs/app_outputs/case2_eeg_recording/plots.png) · [event log](docs/app_outputs/case2_eeg_recording/console.txt) |
 | Case 2, EMG demo | [PDF](docs/app_outputs/case2_emg_demo/report.pdf) · [Excel](docs/app_outputs/case2_emg_demo/run.xlsx) · [CSV](docs/app_outputs/case2_emg_demo/run.csv) · [plots](docs/app_outputs/case2_emg_demo/plots.png) · [event log](docs/app_outputs/case2_emg_demo/console.txt) |
 
-<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_preview.png" alt="One-page PDF report of a Case 2 run." width="640"><br><sub><b>Fig. 73.</b> One-page PDF report of a Case 2 run.</sub></p>
+<p align="center"><img src="docs/app_outputs/case2_eeg_recording/report_preview.png" alt="One-page PDF report of a Case 2 run." width="640"><br><sub><b>Fig. 79.</b> One-page PDF report of a Case 2 run.</sub></p>
 
 ### The Windows program
 
@@ -508,6 +520,7 @@ Click a picture to open the video. The devices in the videos are simulations.
 | Preview | Video | Content |
 |---|---|---|
 | <a href="14_Videos/01_Analog_Frontend_Simulation.mp4"><img src="docs/images/video_thumbs/01_Analog_Frontend_Simulation.jpg" width="300" alt="EEG front end"></a> | [EEG front end](14_Videos/01_Analog_Frontend_Simulation.mp4) | Signals at the stages of the analog front end (simulation) |
+| <a href="14_Videos/02_Case1_EEG_Control.mp4"><img src="docs/images/video_thumbs/02_Case1_EEG_Control.jpg" width="300" alt="Case 1, EEG"></a> | [Case 1, EEG](14_Videos/02_Case1_EEG_Control.mp4) | The exoskeleton follows a real EEG recording |
 | <a href="14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4"><img src="docs/images/video_thumbs/05_Case2_CAD_Prosthetic_Hand.jpg" width="300" alt="Case 2, CAD"></a> | [Case 2, CAD](14_Videos/05_Case2_CAD_Prosthetic_Hand.mp4) | Turntable, mechanism, exploded view |
 | <a href="14_Videos/06_Case2_EEG_Control.mp4"><img src="docs/images/video_thumbs/06_Case2_EEG_Control.jpg" width="300" alt="Case 2, EEG"></a> | [Case 2, EEG](14_Videos/06_Case2_EEG_Control.mp4) | The prosthetic hand follows a real EEG recording |
 | <a href="14_Videos/07_Case2_EMG_Control.mp4"><img src="docs/images/video_thumbs/07_Case2_EMG_Control.jpg" width="300" alt="Case 2, EMG"></a> | [Case 2, EMG](14_Videos/07_Case2_EMG_Control.mp4) | The prosthetic hand follows simulated muscle contractions |

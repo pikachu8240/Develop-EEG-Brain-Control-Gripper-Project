@@ -1,0 +1,21 @@
+CASE 1: HERO HAND EXOSKELETON - LICENCE AND CREDITS
+
+Design:   HERO, Hand Exoskeleton for Rehabilitation Objectives
+Author:   R. S. Araujo and co-authors
+CAD:      https://www.thingiverse.com/thing:4819739
+Paper:    R. S. Araujo et al., "Development of a low-cost EEG-controlled hand
+          exoskeleton 3D printed on textiles", Front. Neurosci. 15:661569, 2021
+          https://doi.org/10.3389/fnins.2021.661569
+Licence:  Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0)
+          https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+What this means
+  - Give credit to the authors.
+  - No commercial use.
+  - Changed versions must carry the same licence.
+  - The MIT licence of this project does not apply to this folder.
+
+Pictures in the folder Images
+  02_top_view, 03_actuator, 04_authors_photos : pictures by the authors of HERO
+  01_worn_open, 05_worn_grasp, 06_worn_top, 07_palm_side_EMG : schematic drawings
+  made in this project from the published pictures, with the added EMG sensor
