@@ -1,0 +1,7 @@
+case 1 demo: closure 100 %, pressure 24 %, mode GRASP
+case 2 demo: closure 100 %, pressure 98 %, mode GRASP-FORCE-LIMIT
+E-STOP: mode E-STOP, force 0 %
+recording: 12.4 s replayed, EEG state Relaxed
+boards: 24 program files, esptool 4.8.1, pyserial 3.5, connected now: []
+results: 34 of 34 figures
+SELF-TEST PASSED
