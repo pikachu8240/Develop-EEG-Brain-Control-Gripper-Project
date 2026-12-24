@@ -15,7 +15,7 @@ Both cases share the same signals, supervisor and application. The numbers in th
 | `09_Data` | 21 raw EEG recordings and the processed features |
 | `11_Results/01` to `05` | Classification, control, safety, data and signals, EMG |
 | `12_Report`, `13_Presentation` | Technical report, IEEE paper, presentation |
-| `14_Videos/Final_Project`, `Application`, `Hardware_Simulation` | Both cases in one video, screen recording, EEG front end |
+| `14_Videos/Final_Project`, `Application`, `Hardware_Simulation` | Complete project with voice-over, walkthrough of the program, EEG front end |
 | `Codes/Other_Boards`, `Codes/Test_on_PC` | Program for any other board; tests of the board programs on a PC |
 | `Documentation_MD`, `references` | Guides, equations, reference list, related paper |
 

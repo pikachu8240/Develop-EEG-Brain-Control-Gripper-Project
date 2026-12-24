@@ -121,7 +121,7 @@ Steps 4 to 7 run on the board itself, or on the computer in the simulation.
 | Hand exoskeleton (Case 1) | Published open design of other authors; simulated here, not printed by us | CAD files and paper of HERO |
 | Prosthetic hand (Case 2) | CAD assembly plus a new socket and EMG sensor unit; simulated, not printed, no stress analysis | STEP, STL, drawings, renders |
 | MATLAB and OpenSim | MATLAB code run in GNU Octave, not in MATLAB itself; OpenSim 4.6 was run | Program files and results |
-| Application for Windows | Built and checked automatically on Windows; the screen recording was made on a Linux computer | [Self-test result](Application/self_test_result.txt), [screen recording](14_Videos/Application/01_Application_Screen_Recording.mp4) |
+| Application for Windows | Built and tested on Windows; the program in the videos was filmed on a Linux computer from the same source | [Self-test result](Application/self_test_result.txt), [program with voice-over](14_Videos/Application/02_Application_Walkthrough.mp4) |
 
 ## 5. Repository map
 
@@ -149,7 +149,8 @@ Every folder is split into Case 1 and Case 2 where the content differs. **[CASES
 
 | If you want to... | Start here |
 |---|---|
-| Understand the idea in four minutes | [Final project video](14_Videos/Final_Project/01_Final_Project.mp4) |
+| See the complete project in six minutes | [Final project video](14_Videos/Final_Project/01_Final_Project.mp4), with English voice-over ([short version](14_Videos/Final_Project/02_Final_Project_Short.mp4)) |
+| See every page of the program | [Application walkthrough](14_Videos/Application/02_Application_Walkthrough.mp4), with English voice-over |
 | Start the program | [`Application.exe`](Application), then the [application guide](Documentation_MD/APPLICATION_GUIDE.md) |
 | Connect a board | [Boards and programs](#7-boards-and-programs) and the [Boards Guide](01_Hardware/Arduino_Boards/PDF/Boards_Guide.pdf) |
 | Check the engineering | [Mathematical model](Documentation_MD/MATHEMATICAL_MODEL.md) and the [technical report](12_Report/Technical_Report/Technical_Report.pdf) |
@@ -675,7 +676,9 @@ Click a picture to open the video. The devices in the videos are simulations.
 
 | Preview | Video | Content |
 |---|---|---|
-| <a href="14_Videos/Final_Project/01_Final_Project.mp4"><img src="Images/12_Videos/01_Final_Project.jpg" width="300" alt="Final project"></a> | [Final project](14_Videos/Final_Project/01_Final_Project.mp4) | **Start here.** Both cases and the application in one video |
+| <a href="14_Videos/Final_Project/01_Final_Project.mp4"><img src="Images/12_Videos/01_Final_Project.jpg" width="300" alt="Final project"></a> | [Final project](14_Videos/Final_Project/01_Final_Project.mp4) | **Start here.** The complete project from the idea to the results, six minutes, with English voice-over |
+| <a href="14_Videos/Final_Project/02_Final_Project_Short.mp4"><img src="Images/12_Videos/02_Final_Project_Short.jpg" width="300" alt="Final project, short version"></a> | [Final project, short version](14_Videos/Final_Project/02_Final_Project_Short.mp4) | The same video in under three minutes |
+| <a href="14_Videos/Application/02_Application_Walkthrough.mp4"><img src="Images/12_Videos/02_Application_Walkthrough.jpg" width="300" alt="Application, step by step"></a> | [Application, step by step](14_Videos/Application/02_Application_Walkthrough.mp4) | Every page and function of the program with English voice-over: EEG, EMG, 3D hand, emergency stop, faults, exports, settings, boards (emulated) |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/01_Case1_EEG_Control.mp4"><img src="Images/12_Videos/01_Case1_EEG_Control.jpg" width="300" alt="Case 1, EEG"></a> | [Case 1, EEG](14_Videos/Case1_Hand_Exoskeleton/01_Case1_EEG_Control.mp4) | The exoskeleton follows a real EEG recording (simulation) |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/02_Case1_EMG_Control.mp4"><img src="Images/12_Videos/02_Case1_EMG_Control.jpg" width="300" alt="Case 1, EMG"></a> | [Case 1, EMG](14_Videos/Case1_Hand_Exoskeleton/02_Case1_EMG_Control.mp4) | The exoskeleton follows simulated muscle contractions |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/03_Case1_CAD_Hand_Exoskeleton.mp4"><img src="Images/12_Videos/03_Case1_CAD_Hand_Exoskeleton.jpg" width="300" alt="Case 1, CAD"></a> | [Case 1, CAD](14_Videos/Case1_Hand_Exoskeleton/03_Case1_CAD_Hand_Exoskeleton.mp4) | Glove, actuator, stroke, exploded view |
@@ -684,7 +687,7 @@ Click a picture to open the video. The devices in the videos are simulations.
 | <a href="14_Videos/Case2_Prosthetic_Hand/02_Case2_EMG_Control.mp4"><img src="Images/12_Videos/02_Case2_EMG_Control.jpg" width="300" alt="Case 2, EMG"></a> | [Case 2, EMG](14_Videos/Case2_Prosthetic_Hand/02_Case2_EMG_Control.mp4) | The prosthetic hand follows simulated muscle contractions |
 | <a href="14_Videos/Case2_Prosthetic_Hand/03_Case2_CAD_Prosthetic_Hand.mp4"><img src="Images/12_Videos/03_Case2_CAD_Prosthetic_Hand.jpg" width="300" alt="Case 2, CAD"></a> | [Case 2, CAD](14_Videos/Case2_Prosthetic_Hand/03_Case2_CAD_Prosthetic_Hand.mp4) | Turntable, mechanism, exploded view |
 | <a href="14_Videos/Case2_Prosthetic_Hand/04_Case2_EMG_Sensor_Unit.mp4"><img src="Images/12_Videos/04_Case2_EMG_Sensor_Unit.jpg" width="300" alt="Case 2, EMG sensor unit"></a> | [Case 2, EMG sensor unit](14_Videos/Case2_Prosthetic_Hand/04_Case2_EMG_Sensor_Unit.mp4) | Assembly of the sensor unit in the socket |
-| <a href="14_Videos/Application/01_Application_Screen_Recording.mp4"><img src="Images/12_Videos/01_Application_Screen_Recording.jpg" width="300" alt="Application"></a> | [Application](14_Videos/Application/01_Application_Screen_Recording.mp4) | Screen recording of the running program, operated with the mouse; the board in it is an emulator |
+| <a href="14_Videos/Application/01_Application_Screen_Recording.mp4"><img src="Images/12_Videos/01_Application_Screen_Recording.jpg" width="300" alt="Application, uncut"></a> | [Application, uncut](14_Videos/Application/01_Application_Screen_Recording.mp4) | Screen recording of the running program without voice; the board in it is an emulator |
 | <a href="14_Videos/Hardware_Simulation/01_Analog_Frontend_Simulation.mp4"><img src="Images/12_Videos/01_Analog_Frontend_Simulation.jpg" width="300" alt="EEG front end"></a> | [EEG front end](14_Videos/Hardware_Simulation/01_Analog_Frontend_Simulation.mp4) | Signals at the stages of the analog front end (simulation) |
 
 ## 19. Key results
