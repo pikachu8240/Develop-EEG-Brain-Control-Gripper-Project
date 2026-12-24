@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+title: "EEG and EMG Controlled Hand Exoskeleton and Prosthetic Hand"
+type: software
+authors:
+  - family-names: Hallawa
+    given-names: "Ahmed Essam Yahia"
+    affiliation: "Department of Mechatronics Engineering, Faculty of Engineering, Benha University"
+version: "7.0"
+date-released: "2026-12-24"
+license: MIT
+repository-code: "https://github.com/pikachu8240/Develop-EEG-Brain-Control-Gripper-Project"
+keywords:
+  - EEG
+  - EMG
+  - brain-computer interface
+  - hand exoskeleton
+  - prosthetic hand
+  - ESP32
+  - Arduino
+  - OpenSim

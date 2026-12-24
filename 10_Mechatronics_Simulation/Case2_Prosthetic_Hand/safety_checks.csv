@@ -1,0 +1,23 @@
+check,criterion,measured,result
+E-STOP while holding,force is zero in < 2 s,0.36 s,PASS
+E-STOP while closing,"stops before contact, opens",peak closure 23 %,PASS
+Grasp after E-STOP is released,works again,6.8 N,PASS
+EEG data stop,open after 2.5 s,2.52 s,PASS
+EEG electrode off,hand opens,0.36 s,PASS
+User becomes drowsy,hand opens,0.36 s,PASS
+EMG electrode off,hand opens,0.28 s,PASS
+EMG cable cut,open after 2.5 s,2.50 s,PASS
+Muscle at rest for 60 s,hand never closes,closure 0.0 %,PASS
+Muscle twitch of 0.12 s,hand never closes,closure 0.0 %,PASS
+Maximum contraction for 20 s,peak force < 8.05 N,6.85 N,PASS
+Closing without an object,travel inside the stroke,59 %,PASS
+Object five times stiffer,peak force < 10.50 N,7.42 N,PASS
+"Tired muscle, EEG + EMG",grasp kept until Relaxed,4.7 to 26.2 s,PASS
+Actuator force,below the stall force,39.6 N of 64.3 N,PASS
+Force sensor reads 20 % low,peak force < 10.50 N,8.51 N,PASS
+Force signal 50 ms late,peak force < 8.05 N,7.10 N,PASS
+Force sensor wire breaks,hand opens,0.46 s,PASS
+Position sensor sticks,"found in < 1 s, hand opens",0.39 s,PASS
+Battery at 9.6 V,still holds the object,6.8 N,PASS
+Object is taken away,travel inside the stroke,59 %,PASS
+Controller restarts while holding,no jump of the force,6.85 N,PASS

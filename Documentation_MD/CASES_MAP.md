@@ -1,43 +1,50 @@
 # Which folder belongs to which case
 
-Both cases share the same signals, supervisor and application. The folder names are numbered and must stay as they are, because the application and the links load files from them.
+> Back to the [project README](../README.md) or the [index](00_INDEX.md).
+
+Both cases share the same signals, supervisor and application. The numbers in the folder names must stay as they are, because the application and the links load files from them.
 
 ## Shared by both cases
 
 | Folder | Content |
 |---|---|
-| `01_Hardware` | Proteus circuit of the EEG front end (the real, built part) and the ESP32 board for both cases |
-| `Codes/Test_on_PC` | Tests of the four ESP32 programs on a PC |
-| `02_Test_Pictures` | Photos of the real hardware and the bench tests |
-| `08_GUI` | The application (both cases in one program), the `software/eegbio` package, the unit tests |
-| `09_Data` | The 21 raw EEG recordings and the processed features |
-| `10_Mechatronics_Simulation` | Closed-loop runs of both cases and the safety checks |
-| `11_Results/01` to `06` | Classification, control, safety, data audit, EMG |
-| `12_Report`, `13_Presentation` | Technical report, IEEE-format paper, presentation |
-| `14_Videos` 01, 08 | EEG front end, application |
-| `Application` | How to download the Windows program |
-| `docs`, `references` | Mathematical model, reference list, application outputs, related paper |
+| `Application` | `Application.exe` and example outputs |
+| `01_Hardware` | EEG front end (the real, built part), ESP32 board, Arduino boards |
+| `02_Real_Test_Pictures` | Photos of the real tests: `Hardware` and `Software` |
+| `08_GUI` | Source of the application |
+| `09_Data` | 21 raw EEG recordings and the processed features |
+| `11_Results/01` to `05` | Classification, control, safety, data and signals, EMG |
+| `12_Report`, `13_Presentation` | Technical report, IEEE paper, presentation |
+| `14_Videos/Final_Project`, `Application`, `Hardware_Simulation` | Both cases in one video, screen recording, EEG front end |
+| `Codes/Other_Boards`, `Codes/Test_on_PC` | Program for any other board; tests of the board programs on a PC |
+| `Documentation_MD`, `references` | Guides, equations, reference list, related paper |
 
 ## Case 1: hand exoskeleton (HERO)
 
 | Folder | Content |
 |---|---|
-| `03_CAD_SolidWorks/Case1_Hand_Exoskeleton` | HERO CAD files (SolidWorks, STEP, STL), EMG pod, drawings, images, licence note |
-| `Codes/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One ESP32 program each |
-| `04_MATLAB/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One MATLAB file each, with results |
-| `06_OpenSim/Case1_Hand_Exoskeleton/EEG` and `/EMG` | Model, script, motion and results |
-| `08_GUI/models3d/case1.npz`, `08_GUI/cad_frames` | 3D model of the application, pictures of the PDF report |
-| `11_Results/07_Case1_Exoskeleton` | Result figures |
-| `14_Videos` 02, 03, 04 | EEG control, EMG control, CAD |
+| `03_CAD_SolidWorks/Case1_Hand_Exoskeleton` | CAD files, drawings (PDF and images), `EMG_Sensor_Unit` |
+| `Codes/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One program for the ESP32 and one for the Arduino boards |
+| `04_MATLAB/Case1_Hand_Exoskeleton/EEG` and `/EMG` | One MATLAB file each, its code as PDF, results |
+| `06_OpenSim/Case1_Hand_Exoskeleton/EEG` and `/EMG` | Model, input data, results, documentation as PDF |
+| `10_Mechatronics_Simulation/Case1_Hand_Exoskeleton` | Closed-loop runs, 22 safety checks, explanation as PDF |
+| `11_Results/06_Case1_Exoskeleton` | Result figures |
+| `14_Videos/Case1_Hand_Exoskeleton` | EEG control, EMG control, CAD, EMG sensor unit |
+| `08_GUI/software/models3d/case1.npz`, `08_GUI/cad_frames/Case1_Hand_Exoskeleton` | 3D model and pictures used by the application |
+| `Application/Example_Outputs/Case1_EEG` and `Case1_EMG` | Files exported by the application |
+| `Images` | The same pictures sorted by topic |
 
 ## Case 2: prosthetic hand
 
 | Folder | Content |
 |---|---|
-| `03_CAD_SolidWorks/Case2_Prosthetic_Hand` | Original assembly, parts, assemblies, drawings, images |
-| `Codes/Case2_Prosthetic_Hand/EEG` and `/EMG` | One ESP32 program each |
-| `04_MATLAB/Case2_Prosthetic_Hand/EEG` and `/EMG` | One MATLAB file each, with results |
-| `06_OpenSim/Case2_Prosthetic_Hand/EEG` and `/EMG` | Model, script, motion and results |
-| `08_GUI/models3d/case2.npz`, `08_GUI/cad_frames_case2` | 3D model of the application, pictures of the PDF report |
-| `11_Results/08_Case2_Prosthetic_Hand` | Result figures |
-| `14_Videos` 05, 06, 07 | CAD, EEG control, EMG control |
+| `03_CAD_SolidWorks/Case2_Prosthetic_Hand` | CAD files, drawings (PDF and images), `EMG_Sensor_Unit` |
+| `Codes/Case2_Prosthetic_Hand/EEG` and `/EMG` | One program for the ESP32 and one for the Arduino boards |
+| `04_MATLAB/Case2_Prosthetic_Hand/EEG` and `/EMG` | One MATLAB file each, its code as PDF, results |
+| `06_OpenSim/Case2_Prosthetic_Hand/EEG` and `/EMG` | Model, input data, results, documentation as PDF |
+| `10_Mechatronics_Simulation/Case2_Prosthetic_Hand` | Closed-loop runs, 22 safety checks, explanation as PDF |
+| `11_Results/07_Case2_Prosthetic_Hand` | Result figures |
+| `14_Videos/Case2_Prosthetic_Hand` | EEG control, EMG control, CAD, EMG sensor unit |
+| `08_GUI/software/models3d/case2.npz`, `08_GUI/cad_frames/Case2_Prosthetic_Hand` | 3D model and pictures used by the application |
+| `Application/Example_Outputs/Case2_EEG` and `Case2_EMG` | Files exported by the application |
+| `Images` | The same pictures sorted by topic |

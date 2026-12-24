@@ -1,50 +1,49 @@
 APPLICATION  -  EEG and EMG Controlled Hand Exoskeleton and Prosthetic Hand
 ===========================================================================
+Benha University, Faculty of Engineering, Biomechatronics (MAM 433)
+Ahmed Essam Yahia Hallawa          Supervisor: Dr. Muhammed Gaafar
 
-Application.exe is the complete program as ONE file. Double-click it.
-Nothing else has to be installed (no Python, no libraries). Windows 64 bit.
+Application.exe is the complete program in ONE file (Windows 64 bit, 83 MB).
+Double-click it. Nothing has to be installed: no Python, no libraries,
+no internet connection.
 
-How to get it
--------------
-The program is about 134 MB, which is too large to keep inside the repository,
-so it is published on the "Releases" page of the GitHub repository:
+The first start takes 10 to 30 seconds, because the program unpacks itself.
+If Windows shows "Windows protected your PC", click "More info", then
+"Run anyway". The file is not digitally signed.
 
-  1. Open the repository on GitHub and click "Releases" (right side of the page).
-  2. Open the newest release and download  Application.exe  under "Assets".
-  3. Double-click it. The first start takes 10 to 30 seconds because the program
-     unpacks itself; later starts are quicker.
+Share it
+--------
+Copy Application.exe to a USB stick, or send it as a document in WhatsApp.
+The other person needs only this one file.
 
-If Windows shows "Windows protected your PC" (SmartScreen): the file is not
-digitally signed, because a signing certificate costs money. Click "More info",
-then "Run anyway".
+Connect a board
+---------------
+  1. Open the program and plug in the USB cable of the board.
+  2. The program finds the board and starts the run by itself.
+  3. Empty board: the program offers to install the right code on it.
+Works with: ESP32, Arduino Uno, Nano and Mega 2560.
+Other boards send the signal only, with the file
+Codes/Other_Boards/Any_Board_Signals/Any_Board_Signals.ino.
+Without a sensor the board sends a test signal, and the motors stay off.
+The boards were tested with emulators; no real board was tested yet.
 
-What it does
-------------
-  - Start page with one card for each device: picture, last session, Start, Demo.
-  - 3D hand: drag to turn, wheel to zoom. The finger colour shows the force.
-  - Closure 100 % = the fingers touch the object; pressure = force in % of the limit.
-  - Presentation mode (F11): full screen with large text.
-  - Three control modes: EEG, EMG (simulated, muscle slider) or EEG + EMG.
-  - Demo mode runs a complete grasp scenario without any hardware.
-  - Replay mode runs the real recorded EEG files that are packed inside.
-  - Export writes a PDF run report (results, PASS/FAIL checks, signals, sign-off),
-    Excel, CSV and PNG to  Documents\EEG_Hand_System\exports.
-  - Page Actuators shows every motor, page Runs compares finished runs.
-  - Page ESP32 shows the status of the board and calibrates it (serial port).
-  - E-STOP (Esc) on every page, signal lost, electrode off, broken force wire, stuck position
-    sensor and weak battery; PID and force-limit sliders; English / Arabic,
-    light / dark theme and font size.
-  - Keys: F5 start, F6 pause, F7 demo, F11 presentation, Esc E-STOP, Ctrl+P report.
+Without a board
+---------------
+Press "Demo" or "Start" on the card of a device. The simulation uses the real
+EEG recordings of the project and a simulated EMG signal.
 
-The program is a simulation tool. It is not a medical device.
+Keys
+----
+  F5 start     F6 pause     F7 demo     F11 presentation
+  Esc E-STOP   Ctrl+P PDF report
 
-Run from source instead (needs Python 3.10 or newer)
------------------------------------------------------
-  cd 08_GUI
-  pip install -r software\requirements.txt
-  python start_application.py
+Exports
+-------
+PDF, Excel, CSV and image are written to
+  Documents\EEG_Hand_System\exports
+The folder Example_Outputs shows one example for every case and signal.
 
-Build the .exe yourself
------------------------
-  See 08_GUI\exe_build_kit\README_BUILD.txt  (or push a tag such as v6.0.0 and
-  GitHub builds it automatically, see .github\workflows\build-windows-exe.yml).
+self_test_result.txt is the result of the automatic check of this file on
+Windows (both devices, recording, boards, results, E-STOP).
+
+The program is a simulation and teaching tool. It is not a medical device.
