@@ -5,12 +5,22 @@ Signal chain (values of the MyoWare 2.0 guide): electrodes -> band-pass 20.8-498
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Tuple
 
 import numpy as np
-from scipy.signal import lfilter
 
 FS = 2000            # simulation rate of the EMG [Hz]
 FC = 100             # rate at which the ESP32 reads the envelope [Hz]
+
+
+def low_pass(x: np.ndarray, a: float, y0: float) -> np.ndarray:
+    """First-order low-pass y[n] = y[n-1] + a (x[n] - y[n-1])."""
+    y, b = y0, 1.0 - a
+    out = np.empty(x.size)
+    for i, v in enumerate(x.tolist()):
+        y = a * v + b * y
+        out[i] = y
+    return out
 
 
 @dataclass
@@ -35,7 +45,7 @@ class EmgSensor:
         self.act = 0.0
         self.t = 0.0
         self.k = 0
-        self.z = {name: np.zeros(1) for name in ("a", "b", "c", "d", "e")}
+        self.z = {name: 0.0 for name in ("a", "b", "c", "d", "e")}
         self.scale = 1.0 / self._noise_std()
 
     @staticmethod
@@ -43,8 +53,8 @@ class EmgSensor:
         return 1.0 - float(np.exp(-2 * np.pi * f / FS))
 
     def _lp(self, x, f, key):
-        a = self._alpha(f)
-        y, self.z[key] = lfilter([a], [1.0, a - 1.0], x, zi=self.z[key])
+        y = low_pass(x, self._alpha(f), self.z[key])
+        self.z[key] = float(y[-1])
         return y
 
     def _hp(self, x, f, key):
@@ -56,7 +66,7 @@ class EmgSensor:
 
     def _noise_std(self) -> float:
         s = float(np.std(self._shape(self.rng.standard_normal(4 * FS))))
-        self.z["a"], self.z["b"] = np.zeros(1), np.zeros(1)
+        self.z["a"] = self.z["b"] = 0.0
         return s
 
     def sample(self, effort: float) -> float:
@@ -92,10 +102,13 @@ class EmgController:
         self.count = 0
         self.envelope = 0.0
 
-    def update(self, effort: float, lost: bool = False) -> EmgCommand:
-        """Call every 10 ms."""
-        self.envelope = self.sensor.VS if lost else self.sensor.sample(effort)
-        u = float(np.clip((self.envelope - self.rest) / (self.mvc - self.rest), 0.0, 1.2))
+    def update(self, effort: float, lost: bool = False, measured: Optional[Tuple[float, float]] = None) -> EmgCommand:
+        """Call every 10 ms. `measured` = (envelope [V], command) of a connected board; without it the sensor is simulated from `effort`."""
+        if measured is not None:
+            self.envelope, u = measured[0], min(max(float(measured[1]), 0.0), 1.2)
+        else:
+            self.envelope = self.sensor.VS if lost else self.sensor.sample(effort)
+            u = float(np.clip((self.envelope - self.rest) / (self.mvc - self.rest), 0.0, 1.2))
         if lost:
             self.grasp, self.count = False, 0
             return EmgCommand(u=0.0, lost=True)

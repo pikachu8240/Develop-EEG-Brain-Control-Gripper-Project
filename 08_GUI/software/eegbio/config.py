@@ -9,15 +9,9 @@ SOFTWARE_DIR = Path(os.environ.get("EEG_SOFTWARE_DIR") or Path(__file__).resolve
 PROJECT_DIR = Path(os.environ.get("EEG_PROJECT_DIR") or SOFTWARE_DIR.parent.parent)
 RAW_DIR = PROJECT_DIR / "09_Data" / "raw_recordings"
 PROCESSED_DIR = PROJECT_DIR / "09_Data" / "processed"
-FIG_DIR = PROJECT_DIR / "11_Results" / "04_Data_and_Signals"
-CLS_DIR = PROJECT_DIR / "11_Results" / "01_Classification"
-PID_DIR = PROJECT_DIR / "11_Results" / "02_Control_PID"
-SAFE_DIR = PROJECT_DIR / "11_Results" / "03_Safety"
 RESULTS_DIR = PROJECT_DIR / "11_Results"
 MODEL_DIR = SOFTWARE_DIR / "models"
-MODEL_PATH = MODEL_DIR / "eeg_state_model.joblib"
-SIM_DIR = PROJECT_DIR / "10_Mechatronics_Simulation"
-VIDEO_DIR = PROJECT_DIR / "14_Videos"
+MODEL_PATH = MODEL_DIR / "eeg_state_model.npz"
 
 # ---------------------------------------------------------------- EEG states
 # Same integer coding as the original project so old code/CSV conventions keep working.

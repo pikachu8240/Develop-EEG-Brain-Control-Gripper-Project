@@ -1,10 +1,9 @@
 numpy>=1.26
-scipy>=1.11
-pandas>=2.0
-scikit-learn>=1.4
-matplotlib>=3.8
-joblib>=1.3
-PyQt5>=5.15,<5.15.12   # GUI only; 5.15.12 crashes when the window opens
-pyserial>=3.5    # GUI live acquisition only
-openpyxl
-reportlab
+matplotlib>=3.11              # draws Arabic text correctly
+PyQt5>=5.15,<5.15.12          # 5.15.12 crashes when the window opens
+pyserial>=3.5                 # connection to the board
+esptool==4.8.1                # installs the program on an ESP32
+openpyxl                      # Excel export
+reportlab                     # PDF export
+Pillow
+# only to train the EEG classifier again (python -m eegbio.training): scikit-learn pandas

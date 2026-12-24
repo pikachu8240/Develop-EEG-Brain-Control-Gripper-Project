@@ -1,12 +1,14 @@
 """Loading recordings written by the GUI (CSV: timestamp_iso, raw, voltage)."""
 from __future__ import annotations
 
+import csv
+import math
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 import numpy as np
-import pandas as pd
 
 
 @dataclass
@@ -23,6 +25,20 @@ class Recording:
         return int(self.volts.size)
 
 
+def _number(text: str) -> float:
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return math.nan
+
+
+def _time(text: str) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+
+
 def load_recording(path: str | Path, min_samples: int = 200) -> Optional[Recording]:
     """Read one CSV. Returns None for empty / too-short files.
 
@@ -31,24 +47,21 @@ def load_recording(path: str | Path, min_samples: int = 200) -> Optional[Recordi
     but the mean rate over a whole recording is.
     """
     path = Path(path)
-    df = pd.read_csv(path)
-    if "voltage" not in df.columns or len(df) < 3:
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+        rd = csv.DictReader(fh)
+        if not {"timestamp_iso", "voltage"} <= set(rd.fieldnames or ()):
+            return None
+        rows = [(_time(r["timestamp_iso"]), _number(r["voltage"])) for r in rd]
+    good = [(t, v) for t, v in rows if t is not None and math.isfinite(v)]
+    if len(good) < min_samples:
         return None
-    ts = pd.to_datetime(df["timestamp_iso"], errors="coerce")
-    n_all = len(df)
-    v = pd.to_numeric(df["voltage"], errors="coerce")
-    ok = v.notna() & ts.notna()
-    n_dropped = int((~ok).sum())
-    v, ts = v[ok], ts[ok]
-    if len(v) < min_samples:
-        return None
-    dur = float((ts.iloc[-1] - ts.iloc[0]).total_seconds())
+    volts = np.array([v for _, v in good], float)
+    dur = (good[-1][0] - good[0][0]).total_seconds()
     if dur <= 0:
         return None
-    fs = (len(v) - 1) / dur
-    uniq = np.unique(np.round(v.to_numpy(), 6))
-    step = float(np.min(np.diff(uniq))) if uniq.size > 1 else float("nan")
-    return Recording(path.stem, v.to_numpy(float), fs, dur, n_dropped + (n_all - len(df)), step)
+    uniq = np.unique(np.round(volts, 6))
+    step = float(np.min(np.diff(uniq))) if uniq.size > 1 else math.nan
+    return Recording(path.stem, volts, (volts.size - 1) / dur, dur, len(rows) - len(good), step)
 
 
 def load_all(folder: str | Path) -> list[Recording]:

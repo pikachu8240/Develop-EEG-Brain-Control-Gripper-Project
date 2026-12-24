@@ -6,7 +6,7 @@
 
   Board:      ESP32 DevKit (WROOM-32), Arduino core "esp32" 3.x
   Libraries:  Adafruit ADS1X15 (Library Manager)
-  Serial:     115200 baud, works with "Live hardware" in the application
+  Serial:     115200 baud. The application finds the board and starts by itself
   Wiring:     01_Hardware/ESP32_Universal_Board (the same board serves both cases)
 
   First start
@@ -18,12 +18,16 @@
     5. Wear the electrodes. The first decision comes after 5 to 6 s
   The values are kept in the flash memory. The motors stay off until the calibration is done.
 
-  Status: compiled for the ESP32 and tested on a PC against the simulated hand (Codes/Test_on_PC).
-          Not tested on a real board yet. Do the first tests without a person.
+  Without sensors the board sends a built-in test signal, marked TEST, and the motors stay off. In this way the
+  application can be tried with nothing but the board and its USB cable.
+
+  Status: compiled for the ESP32, tested on a PC against the simulated hand (Codes/Test_on_PC) and in an ESP32
+          emulator together with the application. Not tested on a real board yet. Do the first tests without a person.
 */
 #include <Arduino.h>
 #include <Preferences.h>
 #include <math.h>
+#include <esp_adc/adc_cali_scheme.h>
 #include <Wire.h>
 #include <Adafruit_ADS1X15.h>
 
@@ -56,8 +60,8 @@ const float DT = 0.005f;                             // control period [s]
 const float FSR_PULLDOWN = 3300.0f, FSR_PARALLEL = 33000.0f;   // the parallel resistor sits at the sensor: a cut wire reads 0 V
 
 // ===================================================================== DATA
-enum Mode { M_OPEN, M_GRASP, M_FORCE_LIMIT, M_LOST, M_WATCHDOG, M_DROWSY, M_ESTOP, M_FAULT, M_NOT_CALIBRATED, M_LOW_BATTERY };
-const char *MODE_NAME[] = {"OPEN", "GRASP", "GRASP-FORCE-LIMIT", "SIGNAL-LOST", "WATCHDOG", "DROWSY-RELEASE", "E-STOP", "SENSOR-FAULT", "NOT-CALIBRATED", "LOW-BATTERY"};
+enum Mode { M_OPEN, M_GRASP, M_FORCE_LIMIT, M_LOST, M_WATCHDOG, M_DROWSY, M_ESTOP, M_FAULT, M_NOT_CALIBRATED, M_LOW_BATTERY, M_TEST };
+const char *MODE_NAME[] = {"OPEN", "GRASP", "GRASP-FORCE-LIMIT", "SIGNAL-LOST", "WATCHDOG", "DROWSY-RELEASE", "E-STOP", "SENSOR-FAULT", "NOT-CALIBRATED", "LOW-BATTERY", "TEST-SIGNAL"};
 enum State { NONE = -1, RELAXED = 0, FOCUSED = 1, SLEEPY = 2 };
 
 struct Command { bool grasp; float level; Mode mode; };
@@ -75,12 +79,27 @@ bool  sensorOk = true, pcEstop = false, pcOverride = false;
 int   pcState = NONE;
 float now_s = 0, pcTime = -100, batteryLow = 0;
 Mode  mode = M_NOT_CALIBRATED;
+enum Test { T_AUTO, T_ON, T_OFF } test = T_AUTO;     // test signal: AUTO = when no sensor is there
 
 // ===================================================================== HARDWARE
+adc_cali_handle_t adcCurve = NULL;
+
+void adcBegin() {                                     // own curve: chips without calibration fuses use the typical 1100 mV reference
+  adc_cali_line_fitting_config_t c = {};
+  c.unit_id = ADC_UNIT_1; c.atten = ADC_ATTEN_DB_12; c.bitwidth = ADC_BITWIDTH_12; c.default_vref = 1100;
+  adc_cali_create_scheme_line_fitting(&c, &adcCurve);
+}
+
+float milliVolts(int pin) {
+  int mV = 0;
+  adc_cali_raw_to_voltage(adcCurve, analogRead(pin), &mV);
+  return mV;
+}
+
 float readMux(int ch) {                               // [mV], mean of two readings
   for (int i = 0; i < 4; i++) digitalWrite(PIN_MUX_S[i], (ch >> i) & 1);
   delayMicroseconds(10);
-  return 0.5f * (analogReadMilliVolts(PIN_MUX) + analogReadMilliVolts(PIN_MUX));
+  return 0.5f * (milliVolts(PIN_MUX) + milliVolts(PIN_MUX));
 }
 
 float fsrForce(float mV, int finger) {                // fingertip force [N]; NAN = cut wire
@@ -199,11 +218,39 @@ const float MODEL[NF][5] = {
   {-0.369736f, 3.682f, 2.2423f, -0.0274478f, -0.177026f},   // kurtosis
 };
 
+// Test signal: 7 s of "Relaxed" and 7 s of "Focused" from two recordings of 2 December 2026 (35.7 values/s, each repeated twice)
+const int  TEST_N = 252;
+const int  TEST_MEAN[2] = {13268, 13261}, TEST_STEP[2] = {16, 8};       // ADC counts
+const int8_t TEST_EEG[2][TEST_N] = {{
+  -4, -4, 1, -4, -4, 1, -4, 1, 0, -4, 1, 1, 1, 1, 1, 1, 1, 1, -4, 1, -4, -4, 1, -4, -4, -4, -4, -4, 1, 1, 1, -4, -4, -4, -4, -4,
+  -4, -4, -4, -4, -4, 1, -89, -24, -69, -104, 36, -59, -49, 71, -74, -9, 61, -54, 16, 51, -24, 66, 76, 81, 56, 36, 26, 16, 6, -14, 11, -79, -39, 26, -69, 41,
+  56, 41, 26, 16, 11, 6, 6, 6, 1, -34, -94, -4, -119, -4, 71, 56, 36, 26, 16, 11, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -4,
+  -4, -4, 1, 1, 1, -4, -54, -54, -124, 1, -29, -69, 61, -29, -39, 96, 56, 96, 66, 41, 26, 16, 11, 6, 6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -4, -4, -4, -4,
+  1, 1, 1, 1, 1, -4, -4, -4, -4, 1, 1, -4, -4, -4, -4, -4, -4, -4, -4, 1, 1, 1, -4, 1, -4, -4, -4, -4, -4, -4, -4, 1, 1, 1, -4, 1}, {
+  -8, -69, 108, -41, -57, 108, -74, -33, 99, -88, -8, 82, -88, 22, 42, -88, 62, 12, -78, 102, -28, -58, 122, -68, -38, 102, -98, -8, 72, -88, 32, 42, -88, 72, 2, -78,
+  102, -38, -58, 122, -78, -28, 92, -88, 2, 72, -88, 32, 42, -88, 72, 2, -78, 102, -38, -58, 112, -78, -28, 92, -88, 2, 62, -88, 42, 32, -88, 72, -8, -68, 112, -48,
+  -48, 112, -88, -28, 92, -88, 12, 62, -88, 42, 32, -78, 82, -8, -68, 112, -48, -48, 112, -88, -18, 92, -88, 12, 62, -88, 52, 22, -78, 82, -8, -68, 112, -58, -48, 102,
+  -88, -18, 82, -88, 22, 52, -88, 52, 22, -78, 92, -18, -68, 122, -58, -38, 102, -88, -8, 82, -88, 22, 42, -88, 62, 12, -78, 92, -28, -68, 122, -58, -38, 102, -88, -8,
+  72, -88, 32, 42, -88, 62, 12, -78, 102, -28, -58, 122, -78, -38, 102, -88, 2, 72, -88, 32, 42, -88, 72, 2, -78, 102, -38, -58, 122, -78, -28, 92, -88, 2, 72, -88,
+  42, 32, -88, 72, 2, -78, 112, -48, -58, 112, -78, -28, 92, -88, 2, 62, -88, 42, 32, -88, 82, -8, -68, 112, -48, -48, 112, -78, -28, 92, -88, 12, 62, -88, 42, 32,
+  -78, 82, -8, -68, 112, -48, -48, 112, -88, -18, 82, -88, 12, 52, -88, 52, 22, -78, 82, -18, -68, 112, -58, -48, 112, -88, -18, 82, -88, 22, 52, -78, 52, 12, -78, 82}};
+
+int testEeg() {                                             // called 250 times per second
+  static uint32_t n = 7L * TEST_N;                         // the first "Relaxed" part is played once
+  uint32_t k = n++ / 7 % (4L * TEST_N);
+  int s = k >= 2 * TEST_N;
+  return TEST_MEAN[s] + TEST_STEP[s] * (int8_t)TEST_EEG[s][k % TEST_N];
+}
+
 float ring[WIN], last5[5];
 int   ringPos = 0, ringCount = 0, sampleCount = 0, hopCount = 0, badWindows = 0, candidate = NONE, candidateCount = 0;
 int   eegState = NONE;
 float eegConf = 0, eegTime = 0;
-bool  eegLost = false;
+bool  eegLost = false, adsFound = false;
+
+bool testSignal() { return test == T_ON || (test == T_AUTO && !adsFound); }
 
 bool windowOk(const float *x) {                            // rail, flat or movement
   float lo = 1e9, hi = -1e9, m = 0, v = 0;
@@ -302,7 +349,7 @@ void eegWindow() {                                         // once per second
 }
 
 void eegSample() {                                         // every 4 ms
-  int16_t raw = ads.getLastConversionResults();
+  int16_t raw = testSignal() ? testEeg() : ads.getLastConversionResults();
   Serial.printf("%lu,%d\n", (unsigned long)micros(), raw);   // the application reads this line
   last5[sampleCount % 5] = raw * 0.125e-3f;                // gain 1: 0.125 mV per count
   if (++sampleCount % DECIMATE) return;
@@ -330,9 +377,13 @@ Command supervisor() {
 }
 
 // ===================================================================== SERIAL COMMANDS
+void identity() {                                           // #ID,board,case,signal,version,source of the signal
+  Serial.printf("#ID,ESP32,2,EEG,2.0,%s\n", testSignal() ? "TEST" : "SENSOR");
+}
+
 void help() {
   Serial.println("# cal open | cal close | cal force <finger 1-5> <N> | jog <actuator> <V> <ms>");
-  Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | help");
+  Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | test on|off|auto | id | help");
 }
 
 void handle(String s) {
@@ -367,10 +418,13 @@ void handle(String s) {
   } else if (s == "auto")  { pcOverride = false; return; }
   else if (s == "estop") { pcEstop = true; return; }
   else if (s == "run")   { pcEstop = false; return; }
+  else if (s == "id")    { identity(); return; }
+  else if (s == "test on" || s == "test off" || s == "test auto") { test = s == "test on" ? T_ON : s == "test off" ? T_OFF : T_AUTO; identity(); return; }
   else if (sscanf(s.c_str(), "thumb %f", &a) == 1) { thumb(a); return; }
   else { help(); return; }
   flash.putBytes("cal", &cal, sizeof(cal));
   Serial.println("# saved");
+  identity();
 }
 
 void readSerial() {
@@ -409,15 +463,18 @@ void setup() {
   thumb(THUMB_DEG);
   Wire.begin(21, 22);
   Wire.setClock(400000);
-  if (ads.begin()) {
+  adsFound = ads.begin();
+  if (adsFound) {
     ads.setGain(GAIN_ONE);
     ads.setDataRate(RATE_ADS1115_250SPS);
     ads.startADCReading(ADS1X15_REG_CONFIG_MUX_SINGLE_1, true);                     // continuous, channel A1
   } else {
-    Serial.println("# ADS1115 not found: check SDA 21, SCL 22 and 3.3 V");          // the window check then reports a lost signal
+    Serial.println("# ADS1115 not found: check SDA 21, SCL 22 and 3.3 V");          // the test signal is used instead
   }
+  adcBegin();
   enableLoopWDT();                                            // a frozen program restarts the board, the drivers then switch off
   help();
+  identity();
 }
 
 void control() {                                             // every 5 ms
@@ -425,6 +482,12 @@ void control() {                                             // every 5 ms
   batteryLow = battery < 9.0f ? batteryLow + DT : 0;          // 3 V per lithium cell
   if (!(cal.has_open && cal.has_close)) {
     mode = M_NOT_CALIBRATED;
+    for (int i = 0; i < NA; i++) drive(i, 0);
+    return;
+  }
+  if (testSignal()) {                                         // the test signal never moves the motors
+    mode = estopPressed() ? M_ESTOP : M_TEST;
+    controller.started = false;
     for (int i = 0; i < NA; i++) drive(i, 0);
     return;
   }
@@ -442,7 +505,7 @@ void loop() {
   if (millis() - tStatus >= 200) {
     tStatus += 200;
     printStatus();
-    digitalWrite(PIN_LED, mode == M_GRASP || mode == M_FORCE_LIMIT || (mode > M_FORCE_LIMIT && (millis() / 200) % 2));    // on = grasp, blinking = safety stop
+    digitalWrite(PIN_LED, mode == M_GRASP || mode == M_FORCE_LIMIT || (mode > M_FORCE_LIMIT && mode != M_TEST && (millis() / 200) % 2));    // on = grasp, blinking = safety stop
   }
   readSerial();
 }

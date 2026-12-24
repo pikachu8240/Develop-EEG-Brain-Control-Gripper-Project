@@ -1,10 +1,11 @@
-// Small stand-in for the Arduino core: lets the sketches run on a PC against a simulated hand. See run_tests.py.
+// Small stand-in for the Arduino core: lets the sketches run on a PC against a simulated hand. See test_firmware.py.
 #pragma once
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 using std::min;
@@ -38,10 +39,11 @@ inline bool ledcAttach(int, int, int) { return true; }
 inline void ledcWrite(int p, int d) { board.duty[p] = d; }
 inline void enableLoopWDT() {}
 inline void feedLoopWDT() {}
-inline uint32_t analogReadMilliVolts(int p) {
+inline long random(long a, long b) { return a + std::rand() % (b - a); }
+inline int analogRead(int p) {
   int ch = board.pin[33] | board.pin[14] << 1 | board.pin[5] << 2 | board.pin[15] << 3;
   double mV = p == 34 ? board.mux_mV[ch] : board.emg_mV;
-  return (uint32_t)std::lround(std::min(std::max(mV, 142.0), 3150.0));      // the ADC of the ESP32 does not see less than about 142 mV
+  return (int)std::lround(std::min(std::max(mV, 142.0), 3150.0));      // the ADC of the ESP32 does not see less than about 142 mV
 }
 
 struct String : std::string {

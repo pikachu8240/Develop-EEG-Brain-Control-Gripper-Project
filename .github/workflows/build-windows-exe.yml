@@ -1,15 +1,8 @@
 name: Build Windows EXE
 
-# Builds the stand-alone Windows program (Application.exe) from 08_GUI.
-# Run it by pushing a version tag, e.g.:  git tag v1.0.0 && git push origin v1.0.0
-# The single-file program is attached to the GitHub Release of that tag.
-# It can also be started by hand from the Actions tab (workflow_dispatch);
-# in that case the file is available as a workflow artifact.
+# Builds Application.exe from 08_GUI on Windows, operates it (self-test) and puts it into the folder Application of the branch.
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -31,15 +24,16 @@ jobs:
           pip install -r 08_GUI/software/requirements.txt pyinstaller
 
       - name: Build the program
-        run: python 08_GUI/build_exe.py
+        run: python 08_GUI/build/build_exe.py
 
       - name: Start the program and operate it
         shell: pwsh
         run: |
-          $p = Start-Process 08_GUI/dist/Application.exe -ArgumentList '--self-test', "$pwd\self_test" -PassThru
+          $p = Start-Process 08_GUI/build/dist/Application.exe -ArgumentList '--self-test', "$pwd\self_test" -PassThru
           if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "The program did not finish" }
           Get-Content self_test/result.txt
           if ($p.ExitCode -ne 0) { throw "Exit code $($p.ExitCode)" }
+          Get-Item 08_GUI/build/dist/Application.exe | Select-Object Length
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -47,19 +41,13 @@ jobs:
           name: self-test
           path: self_test
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Application
-          path: 08_GUI/dist/Application.exe
-          if-no-files-found: error
-
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: 08_GUI/dist/Application.exe
-          name: EEG Hand System ${{ github.ref_name }}
-          body: |
-            Stand-alone Windows program for the EEG and EMG controlled hand exoskeleton and prosthetic hand application.
-            Download `Application.exe` under Assets and double-click it. Nothing else needs to be installed.
-            The first start takes 10 to 30 seconds. If Windows SmartScreen appears, click "More info" and then "Run anyway" (the file is not code-signed).
+      - name: Put the program into the folder Application
+        shell: pwsh
+        run: |
+          Copy-Item 08_GUI/build/dist/Application.exe Application/Application.exe
+          Copy-Item self_test/result.txt Application/self_test_result.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f Application/Application.exe Application/self_test_result.txt
+          git commit -m "Application.exe built and operated on Windows"
+          git push

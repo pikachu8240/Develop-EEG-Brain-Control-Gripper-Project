@@ -26,6 +26,7 @@ class HandSimulator:
         self.effort = 0.0                 # muscle effort of the user, 0..1
         self.emg_lost = False
         self.emg_connected = True
+        self.emg_measured: Optional[Tuple[float, float]] = None      # envelope [V] and command of a connected board, None = simulated EMG
         self.t = 0.0
         self.k = 0
         self.force_gain = 1.0             # force sensor error: 0.8 = the sensor reads 20 % too low, NaN = broken wire
@@ -40,7 +41,7 @@ class HandSimulator:
         if decision is not None:
             self.sup.eeg_decision(self.t, decision)
         if self.k % self._emg_every == 0 and self.emg_connected:
-            self.sup.emg_sample(self.t, self.emg.update(self.effort, self.emg_lost))
+            self.sup.emg_sample(self.t, self.emg.update(self.effort, self.emg_lost, self.emg_measured))
         self.cmd = self.sup.update(self.t)
         self._forces.append(self.plant.tip_force * self.force_gain)
         del self._forces[:-1 - self.force_delay]

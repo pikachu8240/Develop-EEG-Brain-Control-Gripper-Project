@@ -64,14 +64,15 @@ def checks(m: Dict[str, object]) -> List[Tuple[str, str, str, str]]:
     return rows
 
 
-def _signal_figure(d, color) -> io.BytesIO:
+def signal_figure(d, color, dpi: int = 170) -> io.BytesIO:
+    """EEG, EMG, closure, fingertip force and voltage of the run as PNG; the background colour is the supervisor mode."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
     t, N, S = np.asarray(d["t"], float), np.asarray(d["N"], float), np.asarray(d["V"], float)
     emg = d["control"] != "EEG"
     eeg = len(d["eeg"]) > 1
     n = 3 + int(eeg) + int(emg)
-    fg = Figure(figsize=(7.1, 1.32 * n + 0.35), dpi=170)
+    fg = Figure(figsize=(7.1, 1.32 * n + 0.35), dpi=dpi)
     FigureCanvasAgg(fg)
     ax = list(fg.subplots(n, 1, sharex=True))
     for a in ax:
@@ -112,7 +113,7 @@ def _signal_figure(d, color) -> io.BytesIO:
     fg.align_ylabels(ax)
     fg.tight_layout(pad=.4, h_pad=.5)
     b = io.BytesIO()
-    fg.savefig(b, dpi=170)
+    fg.savefig(b, dpi=dpi)
     b.seek(0)
     return b
 
@@ -217,7 +218,7 @@ def build_report(path, d: Dict[str, object], opt: Optional[Dict[str, bool]] = No
         c.setStrokeColor(ACC); c.setLineWidth(1.2); c.line(L, y, W - L, y)
         c.setStrokeColor(LINE); c.setLineWidth(.5); c.line(L, 14.5 * mm, W - L, 14.5 * mm)
         c.setFont("Helvetica", 7.8); c.setFillColor(MUT)
-        c.drawString(L, 10.5 * mm, f"{d['report_no']}   |   {d['date']}   |   Simulated device, not a medical device")
+        c.drawString(L, 10.5 * mm, f"{d['report_no']}   |   {d['date']}   |   Not a medical device")
         c.restoreState()
 
     doc = BaseDocTemplate(str(path), pagesize=A4, title=f"Run report {d['report_no']}", author=d["operator"] or "-", subject=d["title"])
@@ -226,8 +227,8 @@ def build_report(path, d: Dict[str, object], opt: Optional[Dict[str, bool]] = No
     el = [Paragraph("Run Report", ParagraphStyle("T", parent=body, fontName="Helvetica-Bold", fontSize=19, leading=23, spaceBefore=4)),
           Paragraph(esc(d["title"]), ParagraphStyle("T2", parent=body, fontSize=10.5, leading=14, textColor=MUT, spaceAfter=6))]
     el += [grid([["Report number", d["report_no"], "Date and time", d["date"]], ["Device", d["device"], "Control signal", d["control"]],
-                 ["Data source", d["source"], "Recording", d["recording"]], ["Operator", d["operator"] or "-", "Subject code", d["subject"] or "-"],
-                 ["Sampling rate", f"{d['fs']:.1f} Hz", "Gains Kp, Ki, Kd", d["gains"]], ["Test conditions", d["conditions"], "Software", d["version"]]],
+                 ["Data source", d["source"], "Recording or board", d["recording"]], ["Operator", d["operator"] or "-", "Subject code", d["subject"] or "-"],
+                 ["EEG sampling rate", f"{d['fs']:.1f} Hz" if len(d["eeg"]) else "-", "Gains Kp, Ki, Kd", d["gains"]], ["Test conditions", d["conditions"], "Software", d["version"]]],
                 (.15, .37, .17, .31), header=False, key=True)]
 
     # ---- 1 summary
@@ -265,13 +266,13 @@ def build_report(path, d: Dict[str, object], opt: Optional[Dict[str, bool]] = No
     el += [KeepTogether([tb, caption("t", note)])]
     # ---- 4 signals, 5 device views
     if opt["plots"] and len(d["t"]) > 2:
-        b = _signal_figure(d, d["color"])
+        b = signal_figure(d, d["color"])
         iw, ih = ImageReader(b).getSize(); b.seek(0)
         used = [k for k in MODE_COLOR if k in mt]
         names = {"#ccfbf1": "light green", "#99f6e4": "green", "#fecaca": "red", "#fed7aa": "orange", "#fde68a": "yellow", "#ddd6fe": "violet", "#fca5a5": "dark red"}
         leg = "Background: " + ", ".join(f"{names[MODE_COLOR[k]]} = {k}" for k in used) + "." if used else ""
         el += [PageBreak(), head("Signals of the run"), Image(b, width=BW, height=BW * ih / iw),
-               caption("f", f"Signals of the whole run. Red dotted line: force limit. {leg}" + (" The EMG signal is simulated." if d["control"] != "EEG" else ""))]
+               caption("f", f"Signals of the whole run. Red dotted line: force limit. {leg}" + (" The EMG signal is simulated." if d["control"] != "EEG" and not d.get("emg_real") else ""))]
     if opt["cad"] and d.get("views"):
         v = _crop_pair(d["views"])
         iw, ih = ImageReader(v[0]).getSize(); v[0].seek(0)
@@ -287,7 +288,7 @@ def build_report(path, d: Dict[str, object], opt: Optional[Dict[str, bool]] = No
         rows = [["Time [s]", "Event", "Time [s]", "Event"]] + [[f"{ev[i][0]:.1f}", ev[i][1], *((f"{ev[i + half][0]:.1f}", ev[i + half][1]) if i + half < len(ev) else ("", ""))] for i in range(half)]
         note = f"Events of the run{' (last 60)' if len(d['events']) > 60 else ''}."
         el += [KeepTogether([head("Event log"), grid(rows, (.11, .39, .11, .39)), caption("t", note)])]
-    basis = ("The EEG recordings and the EEG circuit are real. The EMG signal, the actuators and the hand are simulated with the CAD and data-sheet values of the project. "
+    basis = ("The EEG recordings and the EEG circuit are real. Without a sensor on a board, the EMG signal, the actuators and the hand are simulated with the CAD and data-sheet values of the project. "
              "The EEG states come from a classifier trained on pseudo-labels, so they are not a clinical measurement.")
     el += [KeepTogether([head("Notes"), Paragraph(esc(d["notes"]) if d["notes"] else "No operator notes.", body), Spacer(1, 4), Paragraph("<b>Basis of the results.</b> " + basis, body)])]
     if opt["sign"]:

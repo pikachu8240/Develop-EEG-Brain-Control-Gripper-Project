@@ -1,6 +1,6 @@
 """Tests of the ESP32 sketches on a PC. Every sketch is compiled with g++ and runs against the same simulated hand as the application.
 
-    python -m pytest Codes/Test_on_PC -q          (needs g++, numpy, scipy, scikit-learn, pandas, joblib, pytest)
+    python -m pytest Codes/Test_on_PC -q          (needs g++, numpy, pytest)
 
 They check the logic of the code. They do not replace a test on the real board.
 """
@@ -182,3 +182,21 @@ def test_new_board_keeps_the_motors_off_until_it_is_calibrated(case):
     assert "failed" not in r.serial and "repeat" not in r.serial
     assert r.mode[-1] == "OPEN"
     assert np.allclose(r.s[-1], p.s_open, atol=0.3)
+
+
+# ------------------------------------------------------------------------------------------------ board without sensors
+@cases
+def test_board_without_sensors_sends_the_test_signal_and_keeps_the_motors_off(case):
+    r = Run(case, "EMG", 20, args=("new",))
+    assert f"#ID,ESP32,{case},EMG,2.0,TEST" in r.serial
+    u = [float(q.split(",")[2]) for q in r.serial.splitlines() if q.startswith("#E,")]
+    assert len(u) > 900 and max(u) > 0.7 and min(u) == 0
+    assert np.abs(r.volt).max() == 0
+
+
+@cases
+def test_calibrated_hand_does_not_follow_the_test_signal(case):
+    r = Run(case, "EEG", 24, commands={0: "test on"})
+    states = {int(q.split(",")[3]) for q in r.serial.splitlines() if q.startswith("#S")}
+    assert {0, 1} <= states                                        # the board itself recognises both states of its test signal
+    assert set(r.mode[5:]) == {"TEST-SIGNAL"} and np.abs(r.volt[5:]).max() == 0

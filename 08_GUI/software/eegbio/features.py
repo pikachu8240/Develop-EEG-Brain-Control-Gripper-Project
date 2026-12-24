@@ -8,7 +8,6 @@ from __future__ import annotations
 from typing import Dict, Iterable, List, Tuple
 
 import numpy as np
-from scipy import signal, stats
 
 from .config import BANDS, HOP_S, WINDOW_S
 from .preprocess import mains_exclusions
@@ -28,11 +27,26 @@ def _band_edges(fs: float) -> Dict[str, Tuple[float, float]]:
     return edges
 
 
+def detrend(x: np.ndarray) -> np.ndarray:
+    """Subtract the straight line that fits best."""
+    k = np.arange(x.size) - (x.size - 1) / 2.0
+    return x - x.mean() - k * (k @ x) / (k @ k)
+
+
+def welch(x: np.ndarray, fs: float, n: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Power spectral density: mean of the periodograms of half-overlapping segments of n samples with a Hann window."""
+    w = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n) / n)
+    seg = np.array([x[a:a + n] for a in range(0, x.size - n + 1, n - n // 2)]) * w
+    p = np.mean(np.abs(np.fft.rfft(seg, axis=1)) ** 2, axis=0) / (fs * (w @ w))
+    p[1:None if n % 2 else -1] *= 2                                  # one-sided spectrum
+    return np.fft.rfftfreq(n, 1 / fs), p
+
+
 def window_features(x: np.ndarray, fs: float) -> Dict[str, float]:
     x = np.asarray(x, float)
-    x = signal.detrend(x, type="linear")
+    x = detrend(x)
     nper = int(min(x.size, max(16, round(2.0 * fs))))
-    f, p = signal.welch(x, fs=fs, window="hann", nperseg=nper, noverlap=nper // 2, detrend=False)
+    f, p = welch(x, fs, nper)
 
     edges = _band_edges(fs)
     f_hi = edges["beta"][1]
@@ -69,7 +83,7 @@ def window_features(x: np.ndarray, fs: float) -> Dict[str, float]:
         "engagement": b / (a + t + 1e-18),   # Pope et al. 1995 index (reported, not a model input)
         "spec_entropy": spec_entropy, "sef90": sef90,
         "hjorth_mobility": mobility, "hjorth_complexity": complexity, "zcr": zcr,
-        "kurtosis": float(stats.kurtosis(x)),
+        "kurtosis": float(np.mean((x - x.mean()) ** 4) / np.var(x) ** 2 - 3.0) if np.var(x) > 0 else float("nan"),
         "log_rms": float(np.log10(np.sqrt(np.mean(x ** 2)) + 1e-12)),
     }
 

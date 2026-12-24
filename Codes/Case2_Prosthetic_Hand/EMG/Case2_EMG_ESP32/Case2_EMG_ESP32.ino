@@ -6,7 +6,7 @@
 
   Board:      ESP32 DevKit (WROOM-32), Arduino core "esp32" 3.x
   Libraries:  none
-  Serial:     115200 baud, works with "Live hardware" in the application
+  Serial:     115200 baud. The application finds the board and starts by itself
   Wiring:     01_Hardware/ESP32_Universal_Board (the same board serves both cases)
 
   First start
@@ -18,12 +18,16 @@
     5. Type  cal emg  and follow the text: 5 s at rest, 3 s of maximum contraction
   The values are kept in the flash memory. The motors stay off until the calibration is done.
 
-  Status: compiled for the ESP32 and tested on a PC against the simulated hand (Codes/Test_on_PC).
-          Not tested on a real board yet. Do the first tests without a person.
+  Without sensors the board sends a built-in test signal, marked TEST, and the motors stay off. In this way the
+  application can be tried with nothing but the board and its USB cable.
+
+  Status: compiled for the ESP32, tested on a PC against the simulated hand (Codes/Test_on_PC) and in an ESP32
+          emulator together with the application. Not tested on a real board yet. Do the first tests without a person.
 */
 #include <Arduino.h>
 #include <Preferences.h>
 #include <math.h>
+#include <esp_adc/adc_cali_scheme.h>
 
 // ===================================================================== DEVICE
 const int   NA = 5;                                        // actuators: index, middle, ring, little, thumb
@@ -54,8 +58,8 @@ const float DT = 0.005f;                             // control period [s]
 const float FSR_PULLDOWN = 3300.0f, FSR_PARALLEL = 33000.0f;   // the parallel resistor sits at the sensor: a cut wire reads 0 V
 
 // ===================================================================== DATA
-enum Mode { M_OPEN, M_GRASP, M_FORCE_LIMIT, M_LOST, M_WATCHDOG, M_DROWSY, M_ESTOP, M_FAULT, M_NOT_CALIBRATED, M_LOW_BATTERY };
-const char *MODE_NAME[] = {"OPEN", "GRASP", "GRASP-FORCE-LIMIT", "SIGNAL-LOST", "WATCHDOG", "DROWSY-RELEASE", "E-STOP", "SENSOR-FAULT", "NOT-CALIBRATED", "LOW-BATTERY"};
+enum Mode { M_OPEN, M_GRASP, M_FORCE_LIMIT, M_LOST, M_WATCHDOG, M_DROWSY, M_ESTOP, M_FAULT, M_NOT_CALIBRATED, M_LOW_BATTERY, M_TEST };
+const char *MODE_NAME[] = {"OPEN", "GRASP", "GRASP-FORCE-LIMIT", "SIGNAL-LOST", "WATCHDOG", "DROWSY-RELEASE", "E-STOP", "SENSOR-FAULT", "NOT-CALIBRATED", "LOW-BATTERY", "TEST-SIGNAL"};
 enum State { NONE = -1, RELAXED = 0, FOCUSED = 1, SLEEPY = 2 };
 
 struct Command { bool grasp; float level; Mode mode; };
@@ -73,12 +77,27 @@ bool  sensorOk = true, pcEstop = false, pcOverride = false;
 int   pcState = NONE;
 float now_s = 0, pcTime = -100, batteryLow = 0;
 Mode  mode = M_NOT_CALIBRATED;
+enum Test { T_AUTO, T_ON, T_OFF } test = T_AUTO;     // test signal: AUTO = when no sensor is there
 
 // ===================================================================== HARDWARE
+adc_cali_handle_t adcCurve = NULL;
+
+void adcBegin() {                                     // own curve: chips without calibration fuses use the typical 1100 mV reference
+  adc_cali_line_fitting_config_t c = {};
+  c.unit_id = ADC_UNIT_1; c.atten = ADC_ATTEN_DB_12; c.bitwidth = ADC_BITWIDTH_12; c.default_vref = 1100;
+  adc_cali_create_scheme_line_fitting(&c, &adcCurve);
+}
+
+float milliVolts(int pin) {
+  int mV = 0;
+  adc_cali_raw_to_voltage(adcCurve, analogRead(pin), &mV);
+  return mV;
+}
+
 float readMux(int ch) {                               // [mV], mean of two readings
   for (int i = 0; i < 4; i++) digitalWrite(PIN_MUX_S[i], (ch >> i) & 1);
   delayMicroseconds(10);
-  return 0.5f * (analogReadMilliVolts(PIN_MUX) + analogReadMilliVolts(PIN_MUX));
+  return 0.5f * (milliVolts(PIN_MUX) + milliVolts(PIN_MUX));
 }
 
 float fsrForce(float mV, int finger) {                // fingertip force [N]; NAN = cut wire
@@ -179,13 +198,23 @@ int   emgCount = 0;
 
 float readEmg() {                                          // [mV], mean of 8 readings
   float m = 0;
-  for (int i = 0; i < 8; i++) m += analogReadMilliVolts(PIN_EMG) / 8.0f;
+  for (int i = 0; i < 8; i++) m += milliVolts(PIN_EMG) / 8.0f;
   return m;
 }
 
+bool testSignal() { return test == T_ON || (test == T_AUTO && !cal.has_emg); }
+
+float testEmg() {                                          // 3 s of rest, 5 s of contraction, first weak and then strong
+  static float u = 0;
+  float t = fmodf(now_s, 16.0f), goal = t < 3 ? 0 : t < 8 ? 0.45f : t < 11 ? 0 : 0.85f;
+  u += 0.08f * (goal - u);
+  return cal.emg_rest + (u + random(-25, 26) * 1e-3f * (0.2f + u)) * (cal.emg_mvc - cal.emg_rest);
+}
+
 void emgSample() {                                         // every 10 ms
-  static int high = 0;
-  emgEnvelope = readEmg();
+  static int high = 0, n = 0;
+  emgEnvelope = testSignal() ? testEmg() : readEmg();
+  if (++n % 2 == 0) Serial.printf("#E,%.0f,%.3f\n", emgEnvelope, emgU);          // the application reads this line
   emgTime = now_s;
   high = emgEnvelope > 3000 ? high + 1 : 0;                // at the supply rail for 0.1 s: electrode off
   emgLost = high >= 10;
@@ -231,9 +260,13 @@ Command supervisor() {
 }
 
 // ===================================================================== SERIAL COMMANDS
+void identity() {                                           // #ID,board,case,signal,version,source of the signal
+  Serial.printf("#ID,ESP32,2,EMG,2.0,%s\n", testSignal() ? "TEST" : "SENSOR");
+}
+
 void help() {
   Serial.println("# cal open | cal close | cal force <finger 1-5> <N> | cal emg | jog <actuator> <V> <ms>");
-  Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | help");
+  Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | test on|off|auto | id | help");
 }
 
 void handle(String s) {
@@ -270,10 +303,13 @@ void handle(String s) {
   } else if (s == "auto")  { pcOverride = false; return; }
   else if (s == "estop") { pcEstop = true; return; }
   else if (s == "run")   { pcEstop = false; return; }
+  else if (s == "id")    { identity(); return; }
+  else if (s == "test on" || s == "test off" || s == "test auto") { test = s == "test on" ? T_ON : s == "test off" ? T_OFF : T_AUTO; identity(); return; }
   else if (sscanf(s.c_str(), "thumb %f", &a) == 1) { thumb(a); return; }
   else { help(); return; }
   flash.putBytes("cal", &cal, sizeof(cal));
   Serial.println("# saved");
+  identity();
 }
 
 void readSerial() {
@@ -307,11 +343,13 @@ void setup() {
   if (flash.getBytes("cal", &cal, sizeof(cal)) != sizeof(cal)) {
     memset(&cal, 0, sizeof(cal));
     for (int i = 0; i < 5; i++) { cal.close_mV[i] = 2500; cal.siemens_per_N[i] = 5e-5f; }     // typical FSR 402
-    cal.emg_mvc = 2000;
+    cal.emg_rest = 160; cal.emg_mvc = 1900;
   }
   thumb(THUMB_DEG);
+  adcBegin();
   enableLoopWDT();                                            // a frozen program restarts the board, the drivers then switch off
   help();
+  identity();
 }
 
 void control() {                                             // every 5 ms
@@ -319,6 +357,12 @@ void control() {                                             // every 5 ms
   batteryLow = battery < 9.0f ? batteryLow + DT : 0;          // 3 V per lithium cell
   if (!(cal.has_open && cal.has_close && cal.has_emg)) {
     mode = M_NOT_CALIBRATED;
+    for (int i = 0; i < NA; i++) drive(i, 0);
+    return;
+  }
+  if (testSignal()) {                                         // the test signal never moves the motors
+    mode = estopPressed() ? M_ESTOP : M_TEST;
+    controller.started = false;
     for (int i = 0; i < NA; i++) drive(i, 0);
     return;
   }
@@ -336,7 +380,7 @@ void loop() {
   if (millis() - tStatus >= 200) {
     tStatus += 200;
     printStatus();
-    digitalWrite(PIN_LED, mode == M_GRASP || mode == M_FORCE_LIMIT || (mode > M_FORCE_LIMIT && (millis() / 200) % 2));    // on = grasp, blinking = safety stop
+    digitalWrite(PIN_LED, mode == M_GRASP || mode == M_FORCE_LIMIT || (mode > M_FORCE_LIMIT && mode != M_TEST && (millis() / 200) % 2));    // on = grasp, blinking = safety stop
   }
   readSerial();
 }
