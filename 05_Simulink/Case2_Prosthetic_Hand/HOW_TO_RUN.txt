@@ -1,0 +1,8 @@
+Simulink model of Case 2, the prosthetic hand (5 actuators)
+
+1. Open MATLAB in this folder.
+2. Run: build_case2_simulink
+3. The script builds case2_hand_model.slx, simulates 10 s and opens the scopes (position, force, voltage).
+
+Status: the script has NOT been run in Simulink (no MATLAB licence was available in this project). If a block name differs in your release,
+MATLAB shows the line. The same equations are executed and checked in 04_MATLAB (GNU Octave).

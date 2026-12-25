@@ -5,6 +5,7 @@
 | Document | Content |
 |---|---|
 | [APPLICATION_GUIDE.md](APPLICATION_GUIDE.md) | Start, use, share and rebuild `Application.exe` |
+| [RISK_MANAGEMENT.md](RISK_MANAGEMENT.md) | Hazards, controls, safety tests, US and European requirements |
 | [BOARDS_GUIDE.md](BOARDS_GUIDE.md) | Connect an ESP32 or Arduino board, install a program, change it, messages |
 | [CASES_MAP.md](CASES_MAP.md) | Which folder belongs to Case 1, to Case 2 or to both |
 | [MATHEMATICAL_MODEL.md](MATHEMATICAL_MODEL.md) | All equations with symbols and numbers |
