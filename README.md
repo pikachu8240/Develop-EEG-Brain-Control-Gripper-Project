@@ -31,6 +31,55 @@ Benha University · Faculty of Engineering · Department of Mechatronics Enginee
 <p align="center"><img src="Images/11_Application/08_Boards.png" alt="A board connected: the program was installed by the application." width="860"></p>
 <p align="center"><img src="Images/11_Application/24_AI_Settings.png" alt="Settings chosen by the AI model." width="49%"> <img src="Images/11_Application/23_Assistant_Nabd.png" alt="The assistant Nabd." width="49%"></p>
 
+## Inside the application: Nabd, the AI models and the icons
+
+### The AI models
+
+| Model | What it reads | What it decides | How good |
+|---|---|---|---|
+| EEG state: random forest, 300 trees | 13 numbers from 3 s of EEG | Relaxed, Focused or Sleepy | Trained on pseudo-labels of this project's recordings: not a clinical accuracy |
+| EMG settings: neural network 8-32-32-3 | 5 s of rest and 5 s of contraction | Close threshold, open threshold, confirmation time | Mean command error 12.6 % → 10.7 % on 1,000 **simulated** persons (trained on 12,000) |
+| Nabd: softmax regression on groups of letters | A typed sentence, Arabic or English | One of 47 topics or commands | 64 % on new sentences (cross-validation) |
+
+`signal → filter → features → model or threshold → confirmation time → safety supervisor → motors`
+
+* All three run on the computer, **without internet**.
+* **Finding the board is not AI.** The program reads the USB identity of the chip and asks its boot program, so the answer is exact.
+* No model can pass the force limit, the watchdog or the E-STOP. The confirmation time is never below 0.15 s.
+* Code and training: [`states.py`](08_GUI/software/eegbio/states.py), [`tuning.py`](08_GUI/software/eegbio/tuning.py), [`assistant.py`](08_GUI/software/eegbio/assistant.py); the trained models are in [`08_GUI/software/models`](08_GUI/software/models).
+
+### Nabd, the assistant
+
+*Nabd* is Arabic for *pulse*. The button with the pulse line is on every page. Nabd leads a new user from the case to the board, obeys short commands (`faster`, `slower`, `stop`, `demo`, `export all`) and answers questions about the project, in Arabic or English. It only says texts written for this project: when it does not understand, it says so and shows buttons.
+
+### One family of icons
+
+<p align="center"><img src="Images/11_Application/25_Icons.png" alt="The icons of the application and their meaning." width="760"></p>
+
+The icons are drawn by the program in one style, a white sign on a rounded tile, so they look the same on every computer and need no picture files or emoji.
+
+| Choice | Reason |
+|---|---|
+| Teal | Main colour: exoskeleton, navigation, signals |
+| Violet | Prosthetic hand, documents, automatic functions |
+| Red | Danger only (E-STOP, warning) |
+| Hand with cables / hand with joints | The two cases differ by shape, not only by colour |
+| Pulse line | Nabd and the biosignals |
+| EN / ع, sun / moon | Read at once, without words |
+
+The application icon is a **gear** (the mechanics) with a **wave** inside (the signal of brain or muscle that drives it).
+
+### Export of a run
+
+After **Stop**, export from the panel *Export*, the page *Runs* or with `Ctrl+P`. Files go to the folder `Exports` beside the program, one folder per case, and an earlier export is never overwritten. If Windows protects that folder, they go to `EEG_Hand_System/Exports` in your user folder and the program says where.
+
+| File | Content |
+|---|---|
+| `Run_Report.pdf` | Main numbers, plots and safety checks |
+| `Run_Report.xlsx` | Samples and summary |
+| `Run_Data.csv` | Time series for MATLAB or Python |
+| `Run_Report.png` | One picture of the run |
+
 ## Contents
 
 1. [The idea in one picture](#1-the-idea-in-one-picture)

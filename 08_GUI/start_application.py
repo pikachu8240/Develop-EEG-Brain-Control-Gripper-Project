@@ -84,6 +84,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QM
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy, QShortcut, QAbstractItemView)
 
+from eegbio import body as bodymode  # noqa: E402
 from eegbio.icons import icon, pixmap  # noqa: E402
 from eegbio import arabic  # noqa: E402
 from eegbio import assistant  # noqa: E402
@@ -154,7 +155,7 @@ TXT = {
     },
 }
 TXT["en"].update({"demo": "Demo mode (auto scenario)", "console": "Event console", "tab_live": "Live", "tab_results": "Results", "tab_about": "About",
-    "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
+    "gauge_force": "Grip force", "gauge_q": "Closure", "control": "Control signal", "ctl_EEG": "EEG (brain)", "ctl_EMG": "EMG (muscle, simulated)", "ctl_EMG_board": "EMG (muscle, from the board)", "ctl_EEG+EMG": "EEG + EMG together", "effort": "Muscle contraction (EMG)", "emg_lost": "EMG electrode off", "quality": "Signal quality", "pid_live": "PID tuning (live)", "cad_view": "CAD view (pre-rendered pictures, chosen by the simulated closure)",
     "exported": "Exported to {p}", "demo_on": "Demo started (scenario of the selected control signal)", "pick_result": "Result figure",
     "about_txt": ("<h3>What this program does</h3><p>It runs the whole chain on your computer: EEG window &rarr; 13 features &rarr; Random Forest state (Relaxed, Focused, Sleepy), or EMG &rarr; close and open command &rarr; "
                   "supervisor (debounce, watchdog, E-STOP, force limit of every finger) &rarr; PID of every actuator &rarr; hand model &rarr; plots, gauges and a 3D hand.</p>"
@@ -168,7 +169,7 @@ TXT["en"].update({"demo": "Demo mode (auto scenario)", "console": "Event console
                   "and the classifier was trained on pseudo-labels. No test on patients was done. This is not a medical device.</p>"
                   "<h3>Credits</h3><p>Case 1 uses the HERO hand exoskeleton by R. S. Araujo et al. (Frontiers in Neuroscience, 2021), CAD licence CC BY-NC-SA 4.0.</p>")})
 TXT["ar"].update({"demo": "وضع العرض (سيناريو تلقائي)", "console": "سجل الأحداث", "tab_live": "مباشر", "tab_results": "النتائج", "tab_about": "عن المشروع",
-    "gauge_force": "قوة القبضة", "gauge_q": "الإغلاق", "control": "إشارة التحكم", "ctl_EEG": "EEG (المخ)", "ctl_EMG": "EMG (العضلة، محاكاة)", "ctl_EEG+EMG": "EEG + EMG مع بعض", "effort": "انقباض العضلة (EMG محاكاة)", "emg_lost": "قطب الـ EMG مفصول", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب الإغلاق المحاكى)",
+    "gauge_force": "قوة القبضة", "gauge_q": "الإغلاق", "control": "إشارة التحكم", "ctl_EEG": "EEG (المخ)", "ctl_EMG": "EMG (العضلة، محاكاة)", "ctl_EMG_board": "EMG (العضلة، من البوردة)", "ctl_EEG+EMG": "EEG + EMG مع بعض", "effort": "انقباض العضلة (EMG محاكاة)", "emg_lost": "قطب الـ EMG مفصول", "quality": "جودة الإشارة", "pid_live": "ضبط الـ PID (مباشر)", "cad_view": "منظر CAD (صور جاهزة حسب الإغلاق المحاكى)",
     "exported": "اتصدّر في {p}", "demo_on": "بدأ العرض (سيناريو إشارة التحكم المختارة)", "pick_result": "شكل النتيجة",
     "about_txt": ("<h3>البرنامج بيعمل إيه</h3><p>بيشغل السلسلة كلها على الكمبيوتر: إشارة المخ بتتحول لـ 13 خاصية، وبعدها Random Forest بيحدد الحالة (مسترخي، مركز، نعسان)، أو إشارة العضلة بتتحول لأمر قفل وفتح. "
                   "بعد كده نظام الأمان بيراجع الأمر، والـ PID بيحرك كل ماتور، والنتيجة بتظهر في الرسومات والعدادات والإيد الـ 3D.</p>"
@@ -1230,7 +1231,7 @@ class HandView(QWidget):
 class WelcomePage(QWidget):
     """Page 1: logos, project lines and one card per device (picture, last session, Start and Demo buttons)."""
 
-    def __init__(self, on_start, on_demo, on_settings, last: dict) -> None:
+    def __init__(self, on_start, on_demo, on_settings, last: dict, on_body=None) -> None:
         super().__init__()
         th = TH()
         lang = SET["lang"]
@@ -1267,6 +1268,14 @@ class WelcomePage(QWidget):
         self.board.setMinimumHeight(36)
         v.addWidget(self.board)
         v.addSpacing(6)
+        if on_body is not None:
+            self.b_body = QPushButton("  " + bodymode.TEXT[lang]["button"])
+            self.b_body.setIcon(icon("pulse"))
+            self.b_body.setIconSize(QSize(26, 26))
+            self.b_body.setMinimumSize(420, 46)
+            self.b_body.setStyleSheet("QPushButton{background:#1d4ed8; color:white; font-size:18px; font-weight:700; border-radius:10px; padding:4px 24px;} QPushButton:hover{background:#111827;}")
+            self.b_body.clicked.connect(lambda _=False: on_body())
+            v.addWidget(self.b_body, 0, Qt.AlignHCenter)
         hint = QLabel(T("welcome_hint"))
         hint.setAlignment(Qt.AlignCenter)
         hint.setWordWrap(True)
@@ -1520,6 +1529,7 @@ class MainWindow(QMainWindow):
         self.ai = AutoSettings()
         self.nabd = assistant.Assistant()
         self.chat = None                                         # window of the assistant
+        self.body, self.tune_ok = None, None                     # live test with a sensor on the own body
         self._ports: dict = {}                                   # port: guesses, as at the last look
         self._board_text = ("none", "")
         self._estop_board, self._estop_t, self._t_emg = False, 0.0, 0.0
@@ -1745,6 +1755,23 @@ class MainWindow(QMainWindow):
     # ---- the AI chooses the settings: 5 s of rest, 5 s of contraction
     TUNE_S = 5.0
 
+    # ------------------------------------------------------------------ live test on the own body
+    def _body_dialog(self) -> None:
+        d = bodymode.BodyDialog(self, SET["lang"] if SET["lang"] in ("en", "ar") else "en", self.case, "EEG" if self.stack.currentWidget() is self.gui_page and self._control() == "EEG" and self.body else "EMG")
+        if d.exec_() == QDialog.Accepted:
+            self.start_body(d.case(), d.signal())
+
+    def start_body(self, case: int, signal: str) -> None:
+        self.stop_body()
+        self._hold_board(False)
+        self._reset()
+        self.body = bodymode.BodyMode(self, case, signal, SET["lang"] if SET["lang"] in ("en", "ar") else "en", SOURCES, lambda kind: kind in FIRMWARE_OF)
+
+    def stop_body(self) -> None:
+        if self.body is not None:
+            mode, self.body = self.body, None
+            mode.close()
+
     def start_tune(self) -> None:
         if self._control() == "EEG":
             self.lbl_tune.setText(T("t_none"))
@@ -1779,8 +1806,10 @@ class MainWindow(QMainWindow):
         try:
             got = self.ai.settings(t["rest"], t["hold"])
         except ValueError:
+            self.tune_ok = False
             self.lbl_tune.setText(T("t_fail"))
             return
+        self.tune_ok = True
         if not t["real"]:
             got.pop("rest_mv"), got.pop("max_mv")
         self.set_hand(**got)
@@ -1793,7 +1822,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ pages / settings
     def _make_welcome(self) -> None:
         old = self.welcome
-        self.welcome = WelcomePage(self._go_gui, self._go_demo, self._on_setting, last_sessions())
+        self.welcome = WelcomePage(self._go_gui, self._go_demo, self._on_setting, last_sessions(), self._body_dialog)
         self.stack.addWidget(self.welcome)
         self._show_board()
         if old is not None:
@@ -1886,6 +1915,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._apply_settings)
 
     def _go_home(self) -> None:
+        self.stop_body()
         self._hold_board(True)
         self._reset()                                            # the run goes to the page "Runs" and to "Last session"
         self._make_welcome()
@@ -1905,6 +1935,7 @@ class MainWindow(QMainWindow):
         ctl = self.cmb_ctl.currentIndex() if self.gui_page is not None else 0
         old = self.gui_page
         if old is not None:
+            self.stop_body()
             self._reset()
         self._build()
         self._set_case(self.case)
@@ -2084,6 +2115,11 @@ class MainWindow(QMainWindow):
         self.btn_demo.setStyleSheet("background:#7c3aed; color:white; font-weight:700; padding:6px;")
         self.btn_demo.clicked.connect(self._demo_start)
         l2.addWidget(self.btn_demo, 2, 0, 1, 2)
+        self.btn_body = QPushButton(bodymode.TEXT[SET["lang"] if SET["lang"] in ("en", "ar") else "en"]["button"])
+        self.btn_body.setStyleSheet("background:#1d4ed8; color:white; font-weight:700; padding:6px;")
+        self.btn_body.setMinimumHeight(28)
+        self.btn_body.clicked.connect(lambda _=False: self._body_dialog())
+        l2.addWidget(self.btn_body, 3, 0, 1, 2)
         g2e = QGroupBox(T("export_grp"))
         l2e = QGridLayout(g2e)
         self.b_exp = {}
@@ -3276,6 +3312,7 @@ class MainWindow(QMainWindow):
             self.cmb_rec.setCurrentIndex(0)
 
     def _on_source(self) -> None:
+        self.cmb_ctl.setItemText(SOURCES.index("EMG"), T("ctl_EMG_board" if self.cmb_src.currentIndex() == 2 else "ctl_EMG"))
         if self._control() == "EEG":
             self._src_eeg = self.cmb_src.currentIndex()
         self._adapt()
@@ -3421,6 +3458,8 @@ class MainWindow(QMainWindow):
 
     def _tick(self) -> None:
         self._tune_step()
+        if self.body is not None and not self.body.tick():
+            self.stop_body()
         self._show_pill()
         e = self.eng
         if self.running:
