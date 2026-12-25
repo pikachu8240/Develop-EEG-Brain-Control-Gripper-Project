@@ -5,9 +5,10 @@ type: software
 authors:
   - family-names: Hallawa
     given-names: "Ahmed Essam Yahia"
+    website: "https://www.linkedin.com/in/ahmedhallawa82"
     affiliation: "Department of Mechatronics Engineering, Faculty of Engineering, Benha University"
-version: "7.0"
-date-released: "2026-12-24"
+version: "10.0"
+date-released: "2026-12-25"
 license: MIT
 repository-code: "https://github.com/pikachu8240/Develop-EEG-Brain-Control-Gripper-Project"
 keywords:

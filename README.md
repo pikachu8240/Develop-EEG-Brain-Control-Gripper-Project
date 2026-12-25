@@ -12,13 +12,13 @@ Benha University · Faculty of Engineering · Department of Mechatronics Enginee
 
 <sub>Click the picture for the full-resolution version.</sub>
 
-**[Download Application.exe](Application/Application.exe)** · **[Final project video](14_Videos/Final_Project/01_Final_Project.mp4)** · **[Technical report](12_Report/Technical_Report/Technical_Report.pdf)** · **[IEEE paper](12_Report/IEEE_Paper/IEEE_Paper.pdf)** · **[Presentation](13_Presentation)**
+**[Download Application.exe](Application/Application.exe)** · **[Final project video](14_Videos/Final_Project/01_Final_Project.mp4)** · **[Technical report](12_Report/Technical_Report/Technical_Report.pdf)** · **[IEEE paper](12_Report/IEEE_Paper/IEEE_Paper.pdf)** · **[Presentation](13_Presentation)** · **[LinkedIn](https://www.linkedin.com/in/ahmedhallawa82)**
 
 </div>
 
 ---
 
-## What is new in Version 10
+## Features
 
 | | |
 |---|---|
@@ -879,7 +879,7 @@ All references are listed with names and links in **[REFERENCES.md](Documentatio
 
 ## 24. Authors and supervision
 
-- **Prepared by:** Ahmed Essam Yahia Hallawa
+- **Prepared by:** Ahmed Essam Yahia Hallawa · [LinkedIn](https://www.linkedin.com/in/ahmedhallawa82)
 - **Supervisor:** Dr. Muhammed Gaafar
 - Department of Mechatronics Engineering, Faculty of Engineering, Benha University
 - Course: Biomechatronics (MAM 433)
