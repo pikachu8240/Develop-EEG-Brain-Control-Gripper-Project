@@ -78,12 +78,13 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure  # noqa: E402
 from matplotlib.gridspec import GridSpec  # noqa: E402
 from matplotlib.ticker import AutoLocator, ScalarFormatter  # noqa: E402
-from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, QUrl  # noqa: E402
+from PyQt5.QtCore import QSize, QPointF, QRectF, Qt, QTimer, QUrl  # noqa: E402
 from PyQt5.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap  # noqa: E402
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QMessageBox, QFrame, QGridLayout, QGroupBox,  # noqa: E402
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy, QShortcut, QAbstractItemView)
 
+from eegbio.icons import icon, pixmap  # noqa: E402
 from eegbio import arabic  # noqa: E402
 from eegbio import assistant  # noqa: E402
 from eegbio.boards import BOARDS, CASE_BOARDS, FIRMWARE_OF, ID_NAMES, KIND_OF_ID, VERSION as FW_VERSION, BoardLink, detect, find_boards, install, is_drive, program_of  # noqa: E402
@@ -273,7 +274,7 @@ TXT["en"].update({
     "h_ai": "AI: set it for me", "h_default": "Default", "h_note": "Force: 100 % is the design limit of the hand. It can only be lowered.",
     "t_rest": "Relax the muscle ...  {s}", "t_hold": "Contract and hold ...  {s}", "t_ok": "Done. AI: close above {on} %, open below {off} %, confirmation {hold} ms.",
     "t_fail": "No clear difference between rest and contraction. Check the sensor and try again.", "t_none": "Choose the EMG signal (or both) first.",
-    "as_btn": "Ask Nabd", "as_title": "Nabd, your assistant (works without internet)", "as_type": "Write here, Arabic or English ...", "as_send": "Send",
+    "as_btn": "Ask Nabd", "as_title": "Nabd", "as_sub": "Your assistant in this program. Works without internet.", "as_type": "Write here, Arabic or English ...", "as_send": "Send",
     "as_board_wait": "{b}. Now plug its USB cable into the computer. I install the code and connect by myself; watch the sign at the top turn green.", "as_board_ok": "{b} is connected. Press Start.",
     "as_no_motor": "This board only sends the signals; the hand moves on the screen.", "as_connected": "Connected: {b}. The run is on.", "as_busy": "Stop the run first, then I can do it.",
     "as_case_first": "Which case first?", "as_nothing": "There is no run to export yet. Press Start first."})
@@ -285,7 +286,7 @@ TXT["ar"].update({
     "h_ai": "الـ AI يظبطها ليا", "h_default": "الأصلية", "h_note": "القوة: الـ 100 % هي حد تصميم الإيد، تقدر تقللها بس.",
     "t_rest": "ارخي العضلة ...  {s}", "t_hold": "شد العضلة وثبت ...  {s}", "t_ok": "تم. الـ AI: اقفل فوق {on} %، افتح تحت {off} %، تأكيد {hold} مللي ثانية.",
     "t_fail": "مفيش فرق واضح بين الراحة والشد. راجع الحساس وجرب تاني.", "t_none": "اختار إشارة EMG (أو الاتنين) الأول.",
-    "as_btn": "اسأل نبض", "as_title": "نبض، مساعدك (شغال من غير إنترنت)", "as_type": "اكتب هنا، عربي أو إنجليزي ...", "as_send": "إرسال",
+    "as_btn": "اسأل نبض", "as_title": "نبض", "as_sub": "مساعدك جوه البرنامج، وشغال من غير إنترنت.", "as_type": "اكتب هنا، عربي أو إنجليزي ...", "as_send": "إرسال",
     "as_board_wait": "{b}. وصل دلوقتي كابل الـ USB في الكمبيوتر. أنا هنزل الكود وأوصل لوحدي، وهتلاقي العلامة اللي فوق بقت خضرا.", "as_board_ok": "{b} متوصلة. اضغط ابدأ.",
     "as_no_motor": "البوردة دي بتبعت الإشارة بس، والإيد بتتحرك على الشاشة.", "as_connected": "متوصل: {b}. التجربة شغالة.", "as_busy": "وقف التجربة الأول وبعدين أعملها.",
     "as_case_first": "أنهي Case الأول؟", "as_nothing": "لسه مفيش تجربة تتصدر. اضغط ابدأ الأول."})
@@ -613,7 +614,7 @@ class BoardDialog(QDialog):
         for key, name in BOARDS.items():
             self.board.addItem(L(name), key)
         for c in sorted(CASES):
-            self.case.addItem(CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
+            self.case.addItem(icon(CASE_ICON[c]), CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
         for q in ("EEG", "EMG", "EEG+EMG"):
             self.signal.addItem(q, q)
         if win.link is not None:
@@ -725,6 +726,13 @@ class BoardDialog(QDialog):
 
 
 # =============================================================================== the assistant
+CHAT_ICON = {"case1": "glove", "case2": "prosthesis", "how_case1": "glove", "how_case2": "prosthesis", "start": "play", "demo": "play", "resume": "play", "stop": "stop",
+             "pause": "stop", "estop": "alert", "safety": "alert", "pdf": "doc", "export_all": "doc", "folder": "doc", "results": "doc", "faster": "gear", "slower": "gear",
+             "stronger": "gear", "weaker": "gear", "tune": "gear", "defaults": "gear", "sig_eeg": "pulse", "sig_emg": "pulse", "sig_both": "pulse", "how_eeg": "pulse",
+             "how_emg": "pulse", "how_both": "pulse", "boards": "chip", "more_boards": "chip", "no_board": "chip", "how_board": "chip", "esp32": "chip", "esp32s3": "chip",
+             "esp8266": "chip", "uno": "chip", "nano": "chip", "mega": "chip", "leonardo": "chip", "pico": "chip"}
+
+
 class ChatBox(QFrame):
     """Window of "Nabd": the person writes or presses a button, the program answers and does it. No internet."""
 
@@ -736,11 +744,21 @@ class ChatBox(QFrame):
         th = TH()
         self.setStyleSheet(f"QFrame#chat{{background:{th['panel']}; border:2px solid #0d9488; border-radius:14px;}}")
         v = QVBoxLayout(self)
-        v.setContentsMargins(10, 8, 10, 10)
+        v.setContentsMargins(12, 10, 12, 12)
+        v.setSpacing(8)
         h = QHBoxLayout()
+        face = QLabel()
+        face.setPixmap(pixmap("pulse", 40))
+        h.addWidget(face)
+        names = QVBoxLayout()
+        names.setSpacing(0)
         title = QLabel(T("as_title"))
-        title.setStyleSheet("font-weight:700; color:#0d9488;")
-        h.addWidget(title, 1)
+        title.setStyleSheet("font-weight:800; font-size:17px; color:#0d9488;")
+        sub = QLabel(T("as_sub"))
+        sub.setStyleSheet(f"font-size:12px; color:{th['muted']};")
+        names.addWidget(title)
+        names.addWidget(sub)
+        h.addLayout(names, 1)
         x = QPushButton("\u2715")
         x.setFixedSize(30, 30)
         x.clicked.connect(self.hide)
@@ -751,7 +769,8 @@ class ChatBox(QFrame):
         self.view.setFrameShape(QFrame.NoFrame)
         body = QWidget()
         self.lay = QVBoxLayout(body)
-        self.lay.addStretch(1)
+        self.lay.setSpacing(8)
+        self.lay.addStretch(1)                                    # messages start at the top
         self.view.setWidget(body)
         v.addWidget(self.view, 1)
         self.view.verticalScrollBar().rangeChanged.connect(lambda _, hi: self.view.verticalScrollBar().setValue(hi))
@@ -776,10 +795,16 @@ class ChatBox(QFrame):
         lb.setWordWrap(True)
         lb.setStyleSheet(f"background:{'#0d9488' if mine else TH()['bg']}; color:{'white' if mine else TH()['fg']}; border-radius:10px; padding:8px 10px; font-size:13px;")
         h = QHBoxLayout()
-        h.addStretch(1) if mine else None
+        if mine:
+            h.addStretch(1)
+        else:
+            face = QLabel()
+            face.setPixmap(pixmap("pulse", 26))
+            h.addWidget(face, 0, Qt.AlignTop)
         h.addWidget(lb, 6)
-        h.addStretch(1) if not mine else None
-        self.lay.addLayout(h)
+        if not mine:
+            h.addStretch(1)
+        self.lay.insertLayout(self.lay.count() - 1, h)
 
     def say(self, text: str, buttons=()) -> None:
         self._bubble(text, False)
@@ -787,11 +812,22 @@ class ChatBox(QFrame):
             w = self.buttons.takeAt(0).widget()
             w.hide()
             w.deleteLater()
-        for i, key in enumerate(buttons):
+        row = col = 0
+        half = (self.width() if self.width() > 300 else 470) // 2 - 22
+        for key in buttons:
             b = QPushButton(assistant.BUTTONS[key][SET["lang"] == "ar"])
-            b.setStyleSheet("QPushButton{border:1px solid #0d9488; border-radius:13px; padding:5px 8px; font-weight:600;} QPushButton:hover{background:#0d9488; color:white;}")
+            b.setStyleSheet("QPushButton{border:1px solid #0d9488; border-radius:13px; padding:5px 8px; font-weight:600; text-align:center;} QPushButton:hover{background:#0d9488; color:white;}")
+            b.setIcon(icon(CHAT_ICON.get(key, "help")))
+            b.setIconSize(QSize(20, 20))
+            b.setMinimumHeight(34)
             b.clicked.connect(lambda _=False, k=key: self.press(k))
-            self.buttons.addWidget(b, i // 2, i % 2)
+            wide = b.sizeHint().width() > half                    # a long name gets a whole row, so it is never cut
+            if wide and col:
+                row, col = row + 1, 0
+            self.buttons.addWidget(b, row, col, 1, 2 if wide else 1)
+            col += 2 if wide else 1
+            if col >= 2:
+                row, col = row + 1, 0
 
     def greet(self) -> None:
         self.say(assistant.answer("hello", SET["lang"]), assistant.INTENTS["hello"][3])
@@ -876,6 +912,10 @@ def logo_label(stem: str, height: int, slot_w: int) -> QLabel:
     return lg
 
 
+CHOICE_ICON = {"en": "en", "ar": "ar", "light": "sun", "dark": "moon"}
+CASE_ICON = {1: "glove", 2: "prosthesis"}
+
+
 def settings_bar(on_settings) -> QFrame:
     """Big, clearly visible Language / Theme controls (used on the welcome page)."""
     th = TH()
@@ -889,7 +929,8 @@ def settings_bar(on_settings) -> QFrame:
         h.addWidget(QLabel(label))
         cb = QComboBox()
         for txt, val in items:
-            cb.addItem(txt, val)
+            cb.addItem(icon(CHOICE_ICON[val]), txt, val)
+        cb.setIconSize(QSize(24, 24))
         cb.setCurrentIndex([x[1] for x in items].index(cur))
         cb.currentIndexChanged.connect(lambda _i, k=key, c=cb: on_settings(k, c.currentData()))
         h.addWidget(cb)
@@ -901,13 +942,17 @@ class SettingsDialog(QDialog):
 
     def __init__(self, parent) -> None:
         super().__init__(parent)
-        self.setWindowTitle("\u2699  " + T("settings"))
+        self.setWindowTitle(T("settings"))
         self.setMinimumWidth(380)
         f = QFormLayout(self)
         def combo(items, cur):
             cb = QComboBox()
             for txt, val in items:
-                cb.addItem(txt, val)
+                if val in CHOICE_ICON:
+                    cb.addItem(icon(CHOICE_ICON[val]), txt, val)
+                else:
+                    cb.addItem(txt, val)
+            cb.setIconSize(QSize(22, 22))
             cb.setCurrentIndex([x[1] for x in items].index(cur))
             return cb
         self.c_lang = combo([("English", "en"), ("العربية", "ar")], SET["lang"])
@@ -1531,15 +1576,17 @@ class MainWindow(QMainWindow):
     def _place_nabd(self) -> None:
         if not hasattr(self, "b_nabd"):
             return
-        self.b_nabd.setText("\U0001F4AC  " + T("as_btn"))
-        self.b_nabd.setStyleSheet("QPushButton{background:#0d9488; color:white; border:2px solid white; border-radius:22px; padding:0 18px; font-size:15px; font-weight:700;} QPushButton:hover{background:#7c3aed;}")
-        self.b_nabd.setFixedHeight(44)
+        self.b_nabd.setText("  " + T("as_btn"))
+        self.b_nabd.setIcon(icon("pulse", "#0f766e"))
+        self.b_nabd.setIconSize(QSize(30, 30))
+        self.b_nabd.setStyleSheet("QPushButton{background:#0d9488; color:white; border:2px solid white; border-radius:24px; padding:0 18px 0 10px; font-size:15px; font-weight:700;} QPushButton:hover{background:#7c3aed;}")
+        self.b_nabd.setFixedHeight(48)
         self.b_nabd.adjustSize()
         x = 16 if SET["lang"] == "ar" else self.width() - self.b_nabd.width() - 16
         self.b_nabd.move(x, self.height() - self.b_nabd.height() - 34)
         self.b_nabd.raise_()
         if self.chat is not None:
-            w, h = min(430, self.width() - 32), min(580, self.height() - 110)
+            w, h = min(470, self.width() - 32), min(580, self.height() - 110)
             self.chat.setGeometry(16 if SET["lang"] == "ar" else self.width() - w - 16, self.height() - h - 86, w, h)
             self.chat.raise_()
 
@@ -1660,7 +1707,7 @@ class MainWindow(QMainWindow):
             v.addWidget(lab)
             v.addWidget(sl)
         h = QHBoxLayout()
-        self.b_ai = QPushButton("\u2728  " + T("h_ai"))
+        self.b_ai = QPushButton(T("h_ai"))
         self.b_ai.setStyleSheet("QPushButton{background:#7c3aed; color:white; font-weight:700; padding:8px 14px;}")
         self.b_ai.clicked.connect(lambda: self.start_tune())
         b = QPushButton(T("h_default"))
@@ -1907,7 +1954,9 @@ class MainWindow(QMainWindow):
 
         flat = f"background:{th['bg']}; color:{th['fg']}; border:1px solid {th['grid']}; border-radius:8px; font-size:13px; font-weight:600;"
         self.cmb_case = QComboBox()
-        self.cmb_case.addItems([CASE_NAMES[c][SET["lang"] if SET["lang"] in ("en", "ar") else "en"].split(" (")[0] for c in sorted(CASES)])
+        for c in sorted(CASES):
+            self.cmb_case.addItem(icon(CASE_ICON[c]), CASE_NAMES[c][SET["lang"] if SET["lang"] in ("en", "ar") else "en"].split(" (")[0])
+        self.cmb_case.setIconSize(QSize(26, 26))
         self.cmb_case.currentIndexChanged.connect(lambda i: self._set_case(i + 1))
         self.cmb_case.setMinimumWidth(180)
         self.cmb_case.setToolTip(T("device"))
@@ -1918,8 +1967,10 @@ class MainWindow(QMainWindow):
         top.addWidget(lab)
         top.addWidget(self.cmb_case)
         top.addWidget(line())
-        for sign, key, tip, fn in (("\u2302", "home", "back", self._go_home), ("\u2699", "settings", "settings", self._open_settings), ("\u26F6", "present", "present_tip", self._toggle_present)):
-            b_ = QPushButton(f"{sign}  {T(key)}")
+        for sign, key, tip, fn in (("home", "home", "back", self._go_home), ("gear", "settings", "settings", self._open_settings), ("expand", "present", "present_tip", self._toggle_present)):
+            b_ = QPushButton(T(key))
+            b_.setIcon(icon(sign))
+            b_.setIconSize(QSize(24, 24))
             b_.setToolTip(T(tip))
             b_.setStyleSheet(f"QPushButton{{{flat} padding:2px 12px;}} QPushButton:hover{{background:#0d9488; color:white; border-color:#0d9488;}}")
             b_.clicked.connect(lambda _=False, f=fn: f())
@@ -2344,7 +2395,7 @@ class MainWindow(QMainWindow):
         self.cmb_kind.currentIndexChanged.connect(lambda i: self.set_board_type(self.cmb_kind.itemData(i)))
         self.cmb_dev, self.cmb_sig = QComboBox(), QComboBox()
         for c in sorted(CASES):
-            self.cmb_dev.addItem(CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
+            self.cmb_dev.addItem(icon(CASE_ICON[c]), CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
         self.cmb_sig.addItems(list(SOURCES))
         self.cmb_dev.activated.connect(lambda i: self._set_case(self.cmb_dev.itemData(i)))
         self.cmb_sig.activated.connect(lambda i: self.cmb_ctl.setCurrentIndex(SOURCES.index(self.cmb_sig.itemText(i))))
