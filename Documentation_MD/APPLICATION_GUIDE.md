@@ -26,6 +26,13 @@ Nothing has to be installed, and no internet connection is needed.
 | Results | Result figures of the project |
 | About | Project, author, supervisor and version |
 
+## New in Version 10
+
+- **Boards without code:** plug in the cable; the program installs itself on the board and starts. Green sign: Connected. Red sign: Disconnected.
+- **Hand settings:** speed, grip force, threshold, confirmation time, certainty. Force can only be lowered below the design limit.
+- **AI: set it for me:** rest 5 s, contract 5 s. Trained on simulated users only.
+- **Ask Nabd:** offline assistant (Arabic or English) for questions and short commands.
+
 ## Keys
 
 | Key | Action |
@@ -38,7 +45,7 @@ Nothing has to be installed, and no internet connection is needed.
 
 ## Exports
 
-A run is saved as PDF, Excel, CSV or image, with the logos, the names, the settings and the results. The program writes them to `Documents\EEG_Hand_System\exports`. Examples are in [`Application/Example_Outputs`](../Application/Example_Outputs).
+A run is saved as PDF, Excel, CSV or image, with the logos, the names, the settings and the results. The program writes them to the folder `Exports` beside `Application.exe`. If Windows does not allow writing there (for example with Controlled Folder Access), it uses `EEG_Hand_System\Exports` in the home folder. Examples are in [`Application/Example_Outputs`](../Application/Example_Outputs).
 
 ## Start from the source
 

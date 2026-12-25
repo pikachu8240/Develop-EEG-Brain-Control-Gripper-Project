@@ -15,6 +15,10 @@ The same guide with drawings: [Boards_Guide.pdf](../01_Hardware/Arduino_Boards/P
 | Arduino Uno, Nano | Signal and motors | Signal only |
 | Leonardo, Micro, Uno R4, Pico, STM32, ESP8266, Teensy and others | Signal only | Signal only |
 
+## Version 10: what happens by itself
+
+The application carries the programs for ESP32, ESP32-S2, S3, C3, ESP8266, Arduino Uno, Nano, Mega 2560, Leonardo, Micro, Raspberry Pi Pico and Pico 2. A board without a program, or with another case or signal than the one chosen, gets the right program by itself (once per plug; switch "Install the code by itself"). Motor control: ESP32 and Mega (both cases), Uno and Nano (Case 1); the other boards send the signal only. If an ESP32 does not start the installation, hold its BOOT button while it begins. Tested with emulators only, never with a physical board.
+
 ## Plug in and start
 
 1. Open the application and connect the board with its USB cable. Use a cable with data lines.

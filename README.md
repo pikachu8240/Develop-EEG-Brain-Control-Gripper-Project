@@ -18,6 +18,19 @@ Benha University · Faculty of Engineering · Department of Mechatronics Enginee
 
 ---
 
+## What is new in Version 10
+
+| | |
+|---|---|
+| **No code to write** | Plug in the USB cable: the application recognises the board (12 kinds), installs its program by itself and starts. A sign shows **Connected** (green) or **Disconnected** (red). |
+| **Hand settings** | Sliders for speed, grip force, threshold and confirmation time; EEG, EMG or both together. |
+| **AI settings** | 5 s rest and 5 s contraction: a small neural network sets the thresholds. Mean command error 12.6 % → 10.7 % on 1,000 *simulated* persons. |
+| **Nabd, the assistant** | Arabic or English, offline, inside the program. |
+| **Risk management** | Hazards, controls and tests against the [US and European requirements](Documentation_MD/RISK_MANAGEMENT.md). No certification is claimed. |
+
+<p align="center"><img src="Images/11_Application/08_Boards.png" alt="A board connected: the program was installed by the application." width="860"></p>
+<p align="center"><img src="Images/11_Application/24_AI_Settings.png" alt="Settings chosen by the AI model." width="49%"> <img src="Images/11_Application/23_Assistant_Nabd.png" alt="The assistant Nabd." width="49%"></p>
+
 ## Contents
 
 1. [The idea in one picture](#1-the-idea-in-one-picture)
@@ -116,8 +129,8 @@ Steps 4 to 7 run on the board itself, or on the computer in the simulation.
 | EMG channel | **Simulated**; no EMG was recorded and no sensor was bought | Published sensor values |
 | EMG sensor unit | **Designed** from the dimension drawing of the sensor board, not printed | STEP, STL, drawings |
 | ESP32 board and Arduino wiring | **Designed, not built** | Circuit drawings, pin tables, parts list |
-| Board programs (ESP32, Uno, Nano, Mega) | Compiled, tested on a PC and in **board emulators**, not on real boards | 24 automatic tests, 12 runs with emulated boards |
-| Supervisor and PID | Software with a simulated plant | 44 scripted safety checks, 59 unit tests |
+| Board programs (ESP32, Uno, Nano, Mega) | Compiled, tested on a PC and in **board emulators**, not on real boards | 28 automatic tests, 12 runs with emulated boards |
+| Supervisor and PID | Software with a simulated plant | 44 scripted safety checks, 92 unit tests |
 | Hand exoskeleton (Case 1) | Published open design of other authors; simulated here, not printed by us | CAD files and paper of HERO |
 | Prosthetic hand (Case 2) | CAD assembly plus a new socket and EMG sensor unit; simulated, not printed, no stress analysis | STEP, STL, drawings, renders |
 | MATLAB and OpenSim | MATLAB code run in GNU Octave, not in MATLAB itself; OpenSim 4.6 was run | Program files and results |
@@ -265,7 +278,7 @@ The full description with the wiring, the calibration and the messages is in the
 | Test | Result |
 |---|---|
 | Compiled for ESP32, Uno, Nano and Mega 2560 | All programs; largest use of the program memory: ESP32 28 %, Uno 48 %, Mega 6 % |
-| Same files compiled on a PC with the simulated hands ([`Codes/Test_on_PC`](Codes/Test_on_PC)) | 24 of 24 tests passed: features, decisions, force limit, E-STOP, cut wire, stuck sensor, detached electrode |
+| Same files compiled on a PC with the simulated hands ([`Codes/Test_on_PC`](Codes/Test_on_PC)) | 28 of 28 tests passed: features, decisions, force limit, E-STOP, cut wire, stuck sensor, detached electrode |
 | Emulated Uno, Mega and ESP32 connected to the application, four programs each | 12 of 12: run started 0.5 to 1.7 s after plugging in, hand closed, hand opened after unplugging |
 | Empty emulated Nano | Recognised, program installed in 5.0 s, run started |
 
