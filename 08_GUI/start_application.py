@@ -120,7 +120,7 @@ SET = {"lang": "en", "theme": "light", "font": 10, "hist": 30, "feats": True, "s
 # settings of the hand, changed on the page Boards, by the AI or by the assistant
 HAND_DEFAULT = {"speed": 100, "force": 100, "on": 20, "off": 12, "hold": 250, "focus": 50, "rest_mv": 0.0, "max_mv": 0.0}
 HAND = dict(HAND_DEFAULT)
-HAND_RANGE = {"speed": (30, 115), "force": (30, 100), "on": (5, 60), "off": (2, 50), "hold": (50, 600), "focus": (40, 80), "rest_mv": (0, 3300), "max_mv": (0, 3300)}
+HAND_RANGE = {"speed": (30, 115), "force": (30, 100), "on": (5, 60), "off": (2, 50), "hold": (150, 600), "focus": (40, 80), "rest_mv": (0, 3300), "max_mv": (0, 3300)}
 
 TXT = {
     "en": {

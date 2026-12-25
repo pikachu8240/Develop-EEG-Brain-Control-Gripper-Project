@@ -299,7 +299,7 @@ void handle(String s) {
   } else if (sscanf(s.c_str(), "set speed %d", &i) == 1) { speedK = constrain(i, 30, 115) / 100.0f; return; }
   else if (sscanf(s.c_str(), "set force %d", &i) == 1) { forceK = constrain(i, 20, 100) / 100.0f; return; }
   else if (sscanf(s.c_str(), "set emg %f %f %f", &a, &b, &h) == 3 && b < a) {       // on [%], off [%], confirmation time [ms]
-    emgOn = constrain(a, 5.0f, 60.0f) / 100; emgOff = constrain(b, 2.0f, 50.0f) / 100; emgHold = constrain(h, 50.0f, 600.0f) / 1000;
+    emgOn = constrain(a, 5.0f, 60.0f) / 100; emgOff = constrain(b, 2.0f, 50.0f) / 100; emgHold = constrain(h, 150.0f, 600.0f) / 1000;
     return;
   }
   else if (sscanf(s.c_str(), "set cal %f %f", &a, &b) == 2 && b > a + 60) {         // EMG at rest and at maximum contraction [mV], measured by the application
