@@ -231,7 +231,7 @@ Every folder is split into Case 1 and Case 2 where the content differs. **[CASES
 
 | If you want to... | Start here |
 |---|---|
-| See the complete project in six minutes | [Final project video](14_Videos/Final_Project/01_Final_Project.mp4), with English voice-over ([short version](14_Videos/Final_Project/02_Final_Project_Short.mp4)) |
+| See the complete project in seven minutes | [Final project video](14_Videos/Final_Project/01_Final_Project.mp4), with English voice-over ([short version](14_Videos/Final_Project/02_Final_Project_Short.mp4)) |
 | See every page of the program | [Application walkthrough](14_Videos/Application/02_Application_Walkthrough.mp4), with English voice-over |
 | Start the program | [`Application.exe`](Application), then the [application guide](Documentation_MD/APPLICATION_GUIDE.md) |
 | Connect a board | [Boards and programs](#7-boards-and-programs) and the [Boards Guide](01_Hardware/Arduino_Boards/PDF/Boards_Guide.pdf) |
@@ -758,9 +758,9 @@ Click a picture to open the video. The devices in the videos are simulations.
 
 | Preview | Video | Content |
 |---|---|---|
-| <a href="14_Videos/Final_Project/01_Final_Project.mp4"><img src="Images/12_Videos/01_Final_Project.jpg" width="300" alt="Final project"></a> | [Final project](14_Videos/Final_Project/01_Final_Project.mp4) | **Start here.** The complete project from the idea to the results, six minutes, with English voice-over |
-| <a href="14_Videos/Final_Project/02_Final_Project_Short.mp4"><img src="Images/12_Videos/02_Final_Project_Short.jpg" width="300" alt="Final project, short version"></a> | [Final project, short version](14_Videos/Final_Project/02_Final_Project_Short.mp4) | The same video in under three minutes |
-| <a href="14_Videos/Application/02_Application_Walkthrough.mp4"><img src="Images/12_Videos/02_Application_Walkthrough.jpg" width="300" alt="Application, step by step"></a> | [Application, step by step](14_Videos/Application/02_Application_Walkthrough.mp4) | Every page and function of the program with English voice-over: EEG, EMG, 3D hand, emergency stop, faults, exports, settings, boards (emulated) |
+| <a href="14_Videos/Final_Project/01_Final_Project.mp4"><img src="Images/12_Videos/01_Final_Project.jpg" width="300" alt="Final project"></a> | [Final project](14_Videos/Final_Project/01_Final_Project.mp4) | **Start here.** The complete project from the idea to the results, seven minutes, with English voice-over |
+| <a href="14_Videos/Final_Project/02_Final_Project_Short.mp4"><img src="Images/12_Videos/02_Final_Project_Short.jpg" width="300" alt="Final project, short version"></a> | [Final project, short version](14_Videos/Final_Project/02_Final_Project_Short.mp4) | The same video in about three minutes |
+| <a href="14_Videos/Application/02_Application_Walkthrough.mp4"><img src="Images/12_Videos/02_Application_Walkthrough.jpg" width="300" alt="Application, step by step"></a> | [Application, step by step](14_Videos/Application/02_Application_Walkthrough.mp4) | Every page and function of the program with English voice-over: EEG, EMG, 3D hand, emergency stop, faults, exports, settings, boards (emulated), live test on the own body (emulated sensor) |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/01_Case1_EEG_Control.mp4"><img src="Images/12_Videos/01_Case1_EEG_Control.jpg" width="300" alt="Case 1, EEG"></a> | [Case 1, EEG](14_Videos/Case1_Hand_Exoskeleton/01_Case1_EEG_Control.mp4) | The exoskeleton follows a real EEG recording (simulation) |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/02_Case1_EMG_Control.mp4"><img src="Images/12_Videos/02_Case1_EMG_Control.jpg" width="300" alt="Case 1, EMG"></a> | [Case 1, EMG](14_Videos/Case1_Hand_Exoskeleton/02_Case1_EMG_Control.mp4) | The exoskeleton follows simulated muscle contractions |
 | <a href="14_Videos/Case1_Hand_Exoskeleton/03_Case1_CAD_Hand_Exoskeleton.mp4"><img src="Images/12_Videos/03_Case1_CAD_Hand_Exoskeleton.jpg" width="300" alt="Case 1, CAD"></a> | [Case 1, CAD](14_Videos/Case1_Hand_Exoskeleton/03_Case1_CAD_Hand_Exoskeleton.mp4) | Glove, actuator, stroke, exploded view |
