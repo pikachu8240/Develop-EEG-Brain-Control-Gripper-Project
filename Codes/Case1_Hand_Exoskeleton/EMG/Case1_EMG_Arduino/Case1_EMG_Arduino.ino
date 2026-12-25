@@ -318,7 +318,7 @@ void handle(char *line) {
   else if (is(w, "set") && is(a1, "emg") && a2 && a3) {                             // on [%], off [%], confirmation time [ms]
     char *a4 = strtok(NULL, " ");
     int on = constrain(atoi(a2), 5, 60), off = constrain(atoi(a3), 2, 50);
-    if (off < on) { emgOn = on / 100.0f; emgOff = off / 100.0f; if (a4) emgHold = constrain(atoi(a4), 50, 600) / 10; }
+    if (off < on) { emgOn = on / 100.0f; emgOff = off / 100.0f; if (a4) emgHold = constrain(atoi(a4), 150, 600) / 10; }
   }
   else if (is(w, "set") && is(a1, "cal") && a2 && a3) {                             // EMG at rest and at maximum contraction [mV], measured by the application
     float lo = atof(a2), hi = atof(a3);
