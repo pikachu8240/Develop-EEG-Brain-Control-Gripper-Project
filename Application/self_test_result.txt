@@ -1,7 +1,9 @@
 case 1 demo: closure 100 %, pressure 24 %, mode GRASP
 case 2 demo: closure 100 %, pressure 98 %, mode GRASP-FORCE-LIMIT
+stop: run ended, hand open; exports go to D:\a\Develop-EEG-Brain-Control-Gripper-Project\Develop-EEG-Brain-Control-Gripper-Project\08_GUI\build\dist\Exports
 E-STOP: mode E-STOP, force 0 %
-recording: 12.4 s replayed, EEG state Relaxed
-boards: 24 program files, esptool 4.8.1, pyserial 3.5, connected now: []
+recording: 17.2 s replayed, EEG state Relaxed
+boards: 94 program files, esptool 4.8.1, pyserial 3.5, connected now: []
 results: 34 of 34 figures
+assistant: 47 topics; AI settings: {'on': 25, 'off': 17, 'hold': 180, 'rest_mv': 168.0, 'max_mv': 1692.000000000001}
 SELF-TEST PASSED
