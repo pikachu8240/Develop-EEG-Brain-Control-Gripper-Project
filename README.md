@@ -146,6 +146,7 @@ Every folder is split into Case 1 and Case 2 where the content differs. **[CASES
 | [`02_Real_Test_Pictures`](02_Real_Test_Pictures) | Photos of the real bench tests, split into `Hardware` and `Software`, with an [explanation](02_Real_Test_Pictures/Test_Pictures_Guide.pdf) |
 | [`03_CAD_SolidWorks`](03_CAD_SolidWorks) | CAD of both devices and of the EMG sensor units: SolidWorks, STEP, STL, drawings (PDF and images) |
 | [`04_MATLAB`](04_MATLAB) | One program per case and signal, its code as PDF, and its results |
+| [`05_Simulink`](05_Simulink) | One script per case that builds the Simulink model (not yet run in Simulink) |
 | [`06_OpenSim`](06_OpenSim) | Muscle models per case and signal: model, input data, results, documentation as PDF |
 | [`08_GUI`](08_GUI) | Source of the application: `icons`, `build`, `tests`, `cad_frames`, `software` |
 | [`09_Data`](09_Data) | Raw and processed EEG recordings |
