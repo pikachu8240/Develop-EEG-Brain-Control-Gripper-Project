@@ -22,9 +22,9 @@ from __future__ import annotations
 import csv
 import json
 import os
-import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from collections import deque
@@ -35,7 +35,35 @@ import numpy as np
 FROZEN = getattr(sys, "frozen", False)            # True inside the packaged .exe
 HERE = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent
 ROOT = HERE if FROZEN else HERE.parent             # in the .exe all project folders are packed next to the program files
-OUT_BASE = (Path.home() / "Documents" / "EEG_Hand_System") if FROZEN else HERE   # where exports are written
+APP_DIR = Path(sys.executable).resolve().parent if FROZEN else HERE              # folder of Application.exe
+LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share") / "EEG_Hand_System"
+
+
+def can_write(folder: Path) -> bool:
+    """Really writes a small file. Windows can refuse a folder that looks normal (ransomware protection, read-only USB stick)."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / f"write_test_{os.getpid()}.tmp"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def first_writable(*folders) -> Path:
+    return next((f for f in folders if can_write(f)), Path(tempfile.gettempdir()) / "EEG_Hand_System")
+
+
+OUT_BASE = APP_DIR                                 # the folder "Exports" is made here
+DATA_DIR = first_writable(LOCAL, Path.home() / "EEG_Hand_System") if FROZEN else HERE       # settings, last session and error log
+
+
+def export_folder() -> Path:
+    """The folder "Exports" next to the program. If Windows does not let the program write there: the home folder of the user, then its application data."""
+    return first_writable(OUT_BASE / "Exports", Path.home() / "EEG_Hand_System" / "Exports", LOCAL / "Exports")
+
+
 if FROZEN:
     os.environ["EEG_PROJECT_DIR"] = str(ROOT); os.environ["EEG_SOFTWARE_DIR"] = str(HERE / "software")
 SOFTWARE = HERE / "software"
@@ -52,15 +80,17 @@ from matplotlib.gridspec import GridSpec  # noqa: E402
 from matplotlib.ticker import AutoLocator, ScalarFormatter  # noqa: E402
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, QUrl  # noqa: E402
 from PyQt5.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap  # noqa: E402
-from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QGroupBox,  # noqa: E402
+from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QMessageBox, QFrame, QGridLayout, QGroupBox,  # noqa: E402
                              QDialog, QDialogButtonBox, QPlainTextEdit, QSlider, QProgressBar, QTabWidget, QScrollArea, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QPushButton, QStatusBar, QTableWidget,
                              QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView, QStackedWidget, QSizePolicy, QShortcut, QAbstractItemView)
 
 from eegbio import arabic  # noqa: E402
-from eegbio.boards import BOARDS, FIRMWARE_OF, ID_NAMES, BoardError, BoardLink, detect, find_boards, install  # noqa: E402
+from eegbio import assistant  # noqa: E402
+from eegbio.boards import BOARDS, CASE_BOARDS, FIRMWARE_OF, ID_NAMES, KIND_OF_ID, VERSION as FW_VERSION, BoardLink, detect, find_boards, install, is_drive, program_of  # noqa: E402
+from eegbio.tuning import AutoSettings  # noqa: E402
 from eegbio.config import MODEL_PATH, RAW_DIR, STATE_COLORS, STATE_NAMES  # noqa: E402
 from eegbio.controller import SOURCES  # noqa: E402
-from eegbio.emg import EmgController  # noqa: E402
+from eegbio.emg import EmgController, EmgSensor  # noqa: E402
 from eegbio.export import build_csv, build_image, build_xlsx  # noqa: E402
 from eegbio.features import FEATURE_NAMES, window_features  # noqa: E402
 from eegbio.io import load_recording  # noqa: E402
@@ -84,9 +114,13 @@ INFO_AR = {"University": "جامعة بنها", "Faculty": "كلية الهند�
 WELCOME_LINES_EN = [PROJECT_TITLE, "Benha University", "Faculty of Engineering", "Biomechatronics", "Biomechatronics Course (MAM 433)"]
 WELCOME_LINES_AR = ["هيكل خارجي لليد ويد صناعية بالتحكم من إشارات المخ والعضلات", "جامعة بنها", "كلية الهندسة", "Biomechatronics", "مقرر Biomechatronics (MAM 433)"]
 # user-visible settings (changed from the Settings box; applied immediately)
-VERSION = "7.0"
+VERSION = "10.0"
 SESSION = {"operator": "", "subject": "", "reviewer": INFO["Supervisor"], "notes": ""}      # printed in the PDF report
-SET = {"lang": "en", "theme": "light", "font": 10, "hist": 30, "feats": True, "speed": 2}
+SET = {"lang": "en", "theme": "light", "font": 10, "hist": 30, "feats": True, "speed": 2, "auto_install": True}
+# settings of the hand, changed on the page Boards, by the AI or by the assistant
+HAND_DEFAULT = {"speed": 100, "force": 100, "on": 20, "off": 12, "hold": 250, "focus": 50, "rest_mv": 0.0, "max_mv": 0.0}
+HAND = dict(HAND_DEFAULT)
+HAND_RANGE = {"speed": (30, 115), "force": (30, 100), "on": (5, 60), "off": (2, 50), "hold": (50, 600), "focus": (40, 80), "rest_mv": (0, 3300), "max_mv": (0, 3300)}
 
 TXT = {
     "en": {
@@ -177,12 +211,10 @@ TXT["en"].update({
     "l_duration": "Duration", "l_grasps": "Grasps", "l_force": "Peak force", "l_checks": "Checks passed", "start_sub": "choose the signal yourself", "demo_sub": "runs by itself, 30 s",
     "welcome_hint": "Choose a device and press Start, or press Demo. You can also just connect a board: the program starts by itself",
     "b_type": "Type of the board", "b_port": "Port", "b_auto": "Find by itself", "b_none": "No board on the USB cable", "b_search": "Plug the USB cable of the board. The program finds it and starts by itself.",
-    "b_ask": "Board found on {p}. Asking which program it has ...", "b_ready": "{b} on {p}", "b_test": "test signal, no sensor connected", "b_sensor": "sensor connected",
+    "b_ask": "Board found on {p}. Asking which program it has ...", "b_test": "test signal, no sensor connected", "b_sensor": "sensor connected",
     "b_noprog": "The board on {p} does not have the program of this project. Press \"Install the program\".", "b_gone": "The board was disconnected. The hand opens.", "b_err": "The port {p} cannot be opened: {e}",
-    "b_install": "Install the program on the board ...", "b_save": "Save the Arduino code ...", "b_wait": "Connect a board first. The run then starts by itself.", "b_live": "Live from the board",
+    "b_wait": "Connect a board first. The run then starts by itself.", "b_live": "Live from the board",
     "b_wrong": "The board sends only {s}. Install the {w} program, or choose {s} as control signal.", "b_emg": "EMG from the board: {v} mV", "b_noact": "This board only sends the signal. The hand on the screen is a simulation.",
-    "b_steps": "<b>1.</b> Plug the USB cable of the board (ESP32, Arduino Uno, Nano, Mega 2560).   <b>2.</b> The first time, press <b>Install the program</b> and choose the device and the signal.   "
-               "<b>3.</b> From then on the run starts by itself when you plug the cable.<br>Other boards: open <i>Any_Board_Signals.ino</i> in the Arduino IDE and upload it. Without a sensor the board sends a test signal, and the motors stay off.",
     "d_title": "Install the program on the board", "d_go": "Install", "d_find": "Find the type", "d_close": "Close", "d_case": "Device", "d_signal": "Signal",
     "d_hint": "The program that is on the board now is replaced.", "d_find_run": "Looking for the type of the board ...", "d_find_ok": "Found: {b}", "d_find_no": "The type was not found. Choose it from the list.",
     "d_run": "Installing. Do not remove the cable ...", "d_ok": "Done. The program on the board was checked.", "d_fail": "Not installed: {e}",
@@ -195,12 +227,10 @@ TXT["ar"].update({
     "l_duration": "المدة", "l_grasps": "المسكات", "l_force": "أقصى قوة", "l_checks": "الاختبارات", "start_sub": "انت بتختار الإشارة", "demo_sub": "بيشتغل لوحده 30 ثانية",
     "welcome_hint": "اختار جهاز واضغط ابدأ، أو اضغط عرض تلقائي. وممكن توصل البوردة بس والبرنامج هيبدأ لوحده",
     "b_type": "نوع البوردة", "b_port": "المنفذ", "b_auto": "يعرفها لوحده", "b_none": "مفيش بوردة على كابل USB", "b_search": "وصل كابل USB بتاع البوردة، والبرنامج هيلاقيها ويبدأ لوحده.",
-    "b_ask": "فيه بوردة على {p}. بنسألها عليها برنامج إيه ...", "b_ready": "{b} على {p}", "b_test": "إشارة اختبار، مفيش حساس متوصل", "b_sensor": "الحساس متوصل",
+    "b_ask": "فيه بوردة على {p}. بنسألها عليها برنامج إيه ...", "b_test": "إشارة اختبار، مفيش حساس متوصل", "b_sensor": "الحساس متوصل",
     "b_noprog": "البوردة اللي على {p} مش عليها برنامج المشروع. اضغط \"تثبيت البرنامج\".", "b_gone": "البوردة اتفصلت. الإيد بتفتح.", "b_err": "المنفذ {p} مش بيفتح: {e}",
-    "b_install": "تثبيت البرنامج على البوردة ...", "b_save": "حفظ كود الأردوينو ...", "b_wait": "وصل البوردة الأول، والتجربة هتبدأ لوحدها.", "b_live": "مباشر من البوردة",
+    "b_wait": "وصل البوردة الأول، والتجربة هتبدأ لوحدها.", "b_live": "مباشر من البوردة",
     "b_wrong": "البوردة بتبعت {s} بس. ثبت برنامج الـ {w}، أو اختار {s} كإشارة تحكم.", "b_emg": "الـ EMG من البوردة: {v} مللي فولت", "b_noact": "البوردة دي بتبعت الإشارة بس، والإيد اللي على الشاشة محاكاة.",
-    "b_steps": "<b>1.</b> وصل كابل USB بتاع البوردة (ESP32 أو Arduino Uno أو Nano أو Mega 2560).   <b>2.</b> أول مرة بس اضغط <b>تثبيت البرنامج</b> واختار الجهاز والإشارة.   "
-               "<b>3.</b> بعد كده التجربة بتبدأ لوحدها أول ما توصل الكابل.<br>بوردات تانية: افتح <i>Any_Board_Signals.ino</i> في Arduino IDE وارفعه. لو مفيش حساس البوردة بتبعت إشارة اختبار والمواتير بتفضل واقفة.",
     "d_title": "تثبيت البرنامج على البوردة", "d_go": "تثبيت", "d_find": "اعرف النوع", "d_close": "قفل", "d_case": "الجهاز", "d_signal": "الإشارة",
     "d_hint": "البرنامج اللي على البوردة دلوقتي هيتبدل.", "d_find_run": "بندور على نوع البوردة ...", "d_find_ok": "النوع: {b}", "d_find_no": "النوع ما اتعرفش. اختاره من القايمة.",
     "d_run": "جاري التثبيت. ما تشيلش الكابل ...", "d_ok": "تم. البرنامج اللي على البوردة اتراجع.", "d_fail": "ما اتثبتش: {e}",
@@ -208,6 +238,105 @@ TXT["ar"].update({
     "b_sup": "البوردات اللي بتشتغل", "s_both": "الإشارة والمواتير", "s_sig": "الإشارة", "s_here": "من البرنامج ده", "s_ide": "Arduino IDE", "s_how": "البرنامج بينزل عليها",
     "d_saved": "اتحفظ في {p}", "prev": "السابق", "next": "التالي", "row_board": "البوردة",
     "row:window quality": "جودة الإشارة", "row:pressure [% of limit]": "الضغط [% من الحد]"})
+TXT["en"].update({
+    "stop": "Stop", "stop_tip": "Ends this run and opens the hand (key: F8). The plots stay, and the run can be exported.\nE-STOP is only for an emergency.",
+    "stopped": "Stopped. The hand opens. The run can be exported, Start begins a new one.", "demo": "Demo (runs by itself)", "export_all": "Export everything", "browse": "Browse CSV ...",
+    "device": "Device", "keys": "F5 start   F6 pause   F8 stop   F7 demo   F11 presentation   Esc E-STOP   Ctrl+P PDF",
+    "ex_title": "Export finished", "ex_done": "Saved in this folder:", "ex_open": "Open the file", "ex_moved": "Windows does not let the program write in its own folder, so this folder is used.",
+    "ex_fail": "The file could not be written:\n{p}\n\n{e}\n\nIs the file open in another program? Close it and export again.",
+    "b_type": "Board", "b_auto": "find by itself", "b_install": "Install the program", "b_save": "Save the Arduino code",
+    "g_setup": "Set up the board, step by step", "g_needs": "Wiring", "go_live": "Show the run", "use_sensor": "Read my sensor", "use_test": "Test signal",
+    "s1": "Choose your board", "s2": "Choose the device and the signal", "s3": "Plug in the USB cable", "s4": "Install the program on the board (first time only)", "s5": "The run starts by itself",
+    "s3_no": "Waiting for the cable ...", "s3_ok": "Board found on {p}", "s3_many": "More than one port. Choose yours:", "s4_ok": "The board has the right program", "s4_no": "This board has no program of the project yet. Press the button.",
+    "s4_wait": "Asking the board ...", "s4_other": "The board has the program for {c}, {s}. Press the button to change it.", "s4_hint": "From then on, plugging in the cable is enough.",
+    "s5_no": "Starts as soon as the steps above are green.", "s5_ok": "The board is read and the run is on.", "s5_stop": "The board is read. Press Start to begin.",
+    "ok_line": "OK: {b} is connected and read", "no_board_start": "No board is read yet. Follow the steps on this page.",
+    "row_board": "board"})
+TXT["ar"].update({
+    "stop": "وقف", "stop_tip": "بينهي التجربة دي ويفتح الإيد (زرار F8). الرسومات بتفضل، وتقدر تصدر التجربة.\nزرار الطوارئ للطوارئ بس.",
+    "stopped": "وقفت. الإيد بتفتح. تقدر تصدر التجربة، وابدأ بتعمل تجربة جديدة.", "demo": "عرض (بيشتغل لوحده)", "export_all": "تصدير الكل", "reset": "من الأول", "resume": "كمل",
+    "device": "الجهاز", "keys": "F5 ابدأ   F6 إيقاف مؤقت   F8 وقف   F7 عرض   F11 وضع المناقشة   Esc طوارئ   Ctrl+P PDF",
+    "ex_title": "التصدير خلص", "ex_done": "اتحفظ في الفولدر ده:", "ex_open": "افتح الملف", "ex_moved": "ويندوز مش بيسمح للبرنامج يكتب في الفولدر بتاعه، فاستخدمنا الفولدر ده.",
+    "ex_fail": "الملف ما اتكتبش:\n{p}\n\n{e}\n\nالملف مفتوح في برنامج تاني؟ اقفله وصدر تاني.",
+    "b_type": "البوردة", "b_auto": "يعرفها لوحده", "b_install": "تثبيت البرنامج", "b_save": "احفظ كود الأردوينو",
+    "g_setup": "تجهيز البوردة خطوة بخطوة", "g_needs": "التوصيل", "go_live": "اعرض التجربة", "use_sensor": "اقرا الحساس بتاعي", "use_test": "إشارة اختبار",
+    "s1": "اختار البوردة", "s2": "اختار الجهاز والإشارة", "s3": "وصل كابل USB", "s4": "تثبيت البرنامج على البوردة (أول مرة بس)", "s5": "التجربة بتبدأ لوحدها",
+    "s3_no": "مستنيين الكابل ...", "s3_ok": "لقينا بوردة على {p}", "s3_many": "فيه أكتر من منفذ. اختار بتاعك:", "s4_ok": "البوردة عليها البرنامج الصح", "s4_no": "البوردة لسه مش عليها برنامج المشروع. اضغط الزرار.",
+    "s4_wait": "بنسأل البوردة ...", "s4_other": "البوردة عليها برنامج {c}، {s}. اضغط الزرار عشان تغيره.", "s4_hint": "بعد كده يكفي توصل الكابل بس.",
+    "s5_no": "هتبدأ أول ما الخطوات اللي فوق تبقى خضرا.", "s5_ok": "البوردة اتقرت والتجربة شغالة.", "s5_stop": "البوردة اتقرت. اضغط ابدأ.",
+    "ok_line": "تمام: {b} متوصلة وبتتقري", "no_board_start": "لسه مفيش بوردة بتتقري. امشي على الخطوات اللي هنا."})
+TXT["en"].update({
+    "s4": "The program installs its code on the board", "s4_no": "No code of this project on the board yet.", "s4_auto": "Installing the code ...  {p} %", "s4_hint": "Nothing to type. From then on, plugging in the cable is enough.",
+    "b_install": "Install now", "auto_inst": "Install the code by itself when a board is plugged in", "auto_start": "Installing the code on the {b}. Do not remove the cable.", "auto_fail": "Not installed: {e}",
+    "pill_on": "Connected: {b}", "pill_off": "Disconnected", "pill_inst": "Installing {p} %", "pill_wait": "Reading the board ...",
+    "tab_set": "Hand settings", "h_speed": "Hand speed", "h_force": "Grip force (load)", "h_on": "EMG: close above", "h_hold": "Confirmation time", "h_focus": "EEG: certainty needed",
+    "h_ai": "AI: set it for me", "h_default": "Default", "h_note": "Force: 100 % is the design limit of the hand. It can only be lowered.",
+    "t_rest": "Relax the muscle ...  {s}", "t_hold": "Contract and hold ...  {s}", "t_ok": "Done. AI: close above {on} %, open below {off} %, confirmation {hold} ms.",
+    "t_fail": "No clear difference between rest and contraction. Check the sensor and try again.", "t_none": "Choose the EMG signal (or both) first.",
+    "as_btn": "Ask Nabd", "as_title": "Nabd, your assistant (works without internet)", "as_type": "Write here, Arabic or English ...", "as_send": "Send",
+    "as_board_wait": "{b}. Now plug its USB cable into the computer. I install the code and connect by myself; watch the sign at the top turn green.", "as_board_ok": "{b} is connected. Press Start.",
+    "as_no_motor": "This board only sends the signals; the hand moves on the screen.", "as_connected": "Connected: {b}. The run is on.", "as_busy": "Stop the run first, then I can do it.",
+    "as_case_first": "Which case first?", "as_nothing": "There is no run to export yet. Press Start first."})
+TXT["ar"].update({
+    "s4": "البرنامج بينزل الكود على البوردة لوحده", "s4_no": "البوردة لسه مش عليها كود المشروع.", "s4_auto": "بينزل الكود ...  {p} %", "s4_hint": "مش هتكتب حاجة. بعد كده يكفي توصل الكابل.",
+    "b_install": "ثبت دلوقتي", "auto_inst": "نزل الكود لوحده أول ما أوصل بوردة", "auto_start": "بنزل الكود على {b}. ما تشيلش الكابل.", "auto_fail": "ما اتثبتش: {e}",
+    "pill_on": "متوصل: {b}", "pill_off": "مش متوصل", "pill_inst": "بيتثبت {p} %", "pill_wait": "بيقرا البوردة ...",
+    "tab_set": "إعدادات الإيد", "h_speed": "سرعة الإيد", "h_force": "قوة القبضة (اللود)", "h_on": "EMG: اقفل فوق", "h_hold": "زمن التأكيد", "h_focus": "EEG: نسبة التأكد المطلوبة",
+    "h_ai": "الـ AI يظبطها ليا", "h_default": "الأصلية", "h_note": "القوة: الـ 100 % هي حد تصميم الإيد، تقدر تقللها بس.",
+    "t_rest": "ارخي العضلة ...  {s}", "t_hold": "شد العضلة وثبت ...  {s}", "t_ok": "تم. الـ AI: اقفل فوق {on} %، افتح تحت {off} %، تأكيد {hold} مللي ثانية.",
+    "t_fail": "مفيش فرق واضح بين الراحة والشد. راجع الحساس وجرب تاني.", "t_none": "اختار إشارة EMG (أو الاتنين) الأول.",
+    "as_btn": "اسأل نبض", "as_title": "نبض، مساعدك (شغال من غير إنترنت)", "as_type": "اكتب هنا، عربي أو إنجليزي ...", "as_send": "إرسال",
+    "as_board_wait": "{b}. وصل دلوقتي كابل الـ USB في الكمبيوتر. أنا هنزل الكود وأوصل لوحدي، وهتلاقي العلامة اللي فوق بقت خضرا.", "as_board_ok": "{b} متوصلة. اضغط ابدأ.",
+    "as_no_motor": "البوردة دي بتبعت الإشارة بس، والإيد بتتحرك على الشاشة.", "as_connected": "متوصل: {b}. التجربة شغالة.", "as_busy": "وقف التجربة الأول وبعدين أعملها.",
+    "as_case_first": "أنهي Case الأول؟", "as_nothing": "لسه مفيش تجربة تتصدر. اضغط ابدأ الأول."})
+# what to connect to each board: (EEG, EMG, driver of the USB chip)
+WIRING = {
+    "esp32": ("ADS1115: VDD to 3V3, GND to GND, SDA to GPIO 21, SCL to GPIO 22. EEG amplifier output to A1 of the ADS1115", "MyoWare 2.0: + to 3V3, - to GND, ENV to GPIO 35", "CP2102, CH340"),
+    "uno": ("ADS1115: VDD to 5V, GND to GND, SDA to A4, SCL to A5. EEG amplifier output to A1 of the ADS1115", "MyoWare 2.0: + to 5V, - to GND, ENV to A1", "CH340"),
+    "mega": ("ADS1115: VDD to 5V, GND to GND, SDA to 20, SCL to 21. EEG amplifier output to A1 of the ADS1115", "MyoWare 2.0: + to 5V, - to GND, ENV to A1", "CH340"),
+    "other": ("EEG amplifier output to A1, GND to GND", "MyoWare 2.0: + to the supply pin of the board, - to GND, ENV to A0", "CH340, CP2102"),
+}
+WIRING["nano"] = WIRING["uno"]
+for _k, _eeg, _emg, _drv in (("esp32s3", "GPIO 2", "GPIO 1", "CH343, CP2102"), ("esp32s2", "GPIO 2", "GPIO 1", "CH340, CP2102"), ("esp32c3", "GPIO 1", "GPIO 0", "CH340"),
+                             ("leonardo", "A1", "A0", "Arduino"), ("pico", "A1 (GP27)", "A0 (GP26)", "-"), ("pico2", "A1 (GP27)", "A0 (GP26)", "-")):
+    WIRING[_k] = (f"EEG amplifier output to {_eeg}, GND to GND", f"MyoWare 2.0: + to 3V3 (5V on a Leonardo), - to GND, ENV to {_emg}", _drv)
+WIRING["esp8266"] = ("EEG amplifier output to A0 (one sensor at a time), GND to GND", "MyoWare 2.0: + to 3V3, - to GND, ENV to A0", "CH340, CP2102")
+
+
+def ltr(text: str) -> str:
+    """English text inside an Arabic sentence: keeps its own order."""
+    return f"\u2066{text}\u2069" if SET["lang"] == "ar" else text
+
+
+def needs_text(kind: str, case: int, signal: str) -> str:
+    """Page Boards: what the chosen board needs, for the chosen device and signal."""
+    ar, k = SET["lang"] == "ar", kind if kind in WIRING else "esp32"
+    eeg, emg, driver = WIRING[k]
+    wire = ltr(emg if signal == "EMG" else eeg)
+    motors = k in ("esp32", "mega") or (k in ("uno", "nano") and case == 1)
+    own = kind != "other"                                        # the program installs the code itself
+    code = ltr(f"<i>{sketch_of(k, case, signal).name}.ino</i>")
+    name = L(BOARDS[k])
+    if ar:
+        rows = [("الكابل", f"كابل USB بينقل داتا، مش كابل شحن بس. لو ويندوز مش شايف البوردة نزل تعريف {ltr(driver)}."),
+                ("الكود", f"{code}<br>" + ("البرنامج بينزله بنفسه أول ما توصل البوردة، من غير Arduino IDE ومن غير ما تكتب كود." if own else "دوس <b>احفظ كود الأردوينو</b>، افتحه في Arduino IDE، اختار بوردتك واضغط Upload.")),
+                ("من غير حساس", "مش محتاج حاجة تاني. البوردة بتبعت إشارة اختبار والتجربة بتشتغل، والمواتير واقفة."),
+                (f"حساس {signal}", wire + "<br>" + ("بعدها اضغط <b>اقرا الحساس بتاعي</b>." if k == "other" else "البوردة بتحس بيه لوحدها.")),
+                ("المواتير", f"اختياري: الرسم في {ltr('01_Hardware')}. لازم معايرة قبل ما تتحرك." if motors else "البوردة دي بتبعت الإشارة بس مع الجهاز ده. الإيد بتتحرك على الشاشة.")]
+        if signal == "EEG":
+            rows.insert(4, ("الأقطاب", "قطبين على الجبهة وقطب مرجع ورا الودن، على دايرة الـ EEG (AD620 و TL072). الدايرة على بطارية، واللابتوب مش على الشاحن."))
+    else:
+        rows = [("Cable", f"A USB cable with data lines, not a charging cable. If Windows does not see the board, install the driver ({driver})."),
+                ("Code", f"{code}. " + ("The program writes it to the board by itself when you plug it in. No Arduino IDE and no typing." if own else "Press <b>Save the Arduino code</b>, open it in the Arduino IDE, choose your board and press Upload.")),
+                ("Without a sensor", "Nothing else. The board sends a test signal and the run works. The motors stay off."),
+                (f"{signal} sensor", wire + (". Then press <b>Read my sensor</b>." if k == "other" else ". The board notices it by itself.")),
+                ("Motors", "Optional, wiring in <i>01_Hardware</i>. They need a calibration before they move." if motors else "With this device the board only sends the signal. The hand moves on the screen.")]
+        if signal == "EEG":
+            rows.insert(4, ("Electrodes", "Two on the forehead and a reference behind the ear, on the EEG circuit (AD620, TL072). Run the circuit from a battery and the laptop without its charger."))
+    head = f"<b>{name}</b> &nbsp;|&nbsp; {CASE_NAMES[case][SET['lang']].split(' (')[0]} &nbsp;|&nbsp; {signal}"
+    return f"<p>{head}</p><table cellspacing='0' cellpadding='3'>" + "".join(f"<tr><td><b>{a}</b>&nbsp;&nbsp;</td><td>{chr(0x200F) * ar}{b}</td></tr>" for a, b in rows) + "</table>"
+
+
 ACT_COLORS = ("#0d9488", "#7c3aed", "#d97706", "#2563eb", "#be123c")
 
 
@@ -293,15 +422,11 @@ CASES: dict = {
     1: dict(params=exoskeleton, frames="cad_frames/Case1_Hand_Exoskeleton", fax=4.0, color="#0d9488", rod_max=81.9, model="case1.npz", fingers=(0, 1, 1, 0, 2),
             views={"v_back": ((0, -.25, 1), (0, 1, 0)), "v_palm": ((-.25, .15, -1), (0, 1, 0)), "v_side": ((-1, .15, .1), (0, 0, 1))},
             card_en="HERO glove for a weak hand. 3 actuators push and pull the cables on the back of the fingers.",
-            card_ar="جوانتي HERO لليد الضعيفة. 3 مواتير بتزق وتشد كابلات على ضهر الصوابع.",
-            note_en="HERO exoskeleton: 3 actuators push the finger cables. 100 % closure = the fingers touch the cup",
-            note_ar="هيكل HERO: 3 مواتير بتزق كابلات الصوابع. إغلاق 100 % = الصوابع لمست الكوباية"),
+            card_ar="جوانتي HERO لليد الضعيفة. 3 مواتير بتزق وتشد كابلات على ضهر الصوابع."),
     2: dict(params=prosthetic_hand, frames="cad_frames/Case2_Prosthetic_Hand", fax=9.0, color="#7c3aed", rod_max=45.0, model="case2.npz", fingers=(0, 1, 2, 3, 4),
             views={"v_back": ((0, -.25, 1), (0, 1, 0)), "v_palm": ((.15, .15, -1), (0, 1, 0)), "v_side": ((1, .1, .1), (0, 0, 1))},
             card_en="Full hand for a forearm amputation. 5 linear actuators, one for each finger, and a thumb servo.",
-            card_ar="يد كاملة لبتر الساعد. 5 مواتير خطية، واحد لكل صباع، وسيرفو للإبهام.",
-            note_en="5 linear actuators bend the fingers through linkages. 100 % closure = the fingers touch the 40 mm object",
-            note_ar="5 مواتير خطية بتتني الصوابع بوصلات. إغلاق 100 % = الصوابع لمست الجسم 40 مم"),
+            card_ar="يد كاملة لبتر الساعد. 5 مواتير خطية، واحد لكل صباع، وسيرفو للإبهام."),
 }
 CLOSURE_MAX = 118.0          # top of the closure plot; 100 % = object touched, what comes after is shown as pressure (force / force limit)
 
@@ -333,11 +458,22 @@ class Engine:
             self.sim.force_gain, self.sim.supply, self.sim.position_stuck = old.force_gain, old.supply, old.position_stuck
             self.sim.plant.object_present = old.plant.object_present
             self.sim.ctrl.pid.kp, self.sim.ctrl.pid.ki, self.sim.ctrl.pid.kd = old.ctrl.pid.kp, old.ctrl.pid.ki, old.ctrl.pid.kd
+        self.apply_hand()
         self.pending: list[Decision] = []
         self.last: Decision | None = None
         self.drive = True
         self.last_feats: dict[str, float] | None = None
         self._left = 0.0
+
+    def apply_hand(self) -> None:
+        """Speed, force limit, EMG thresholds and EEG certainty of the person."""
+        p, base = self.params, self.cp["params"]()
+        k = HAND["speed"] / 100.0
+        p.v_ref, p.v_touch = base.v_ref * k, base.v_touch * min(k, 1.0)
+        p.N_limit = base.N_limit * HAND["force"] / 100.0
+        emg = self.sim.emg
+        emg.ON, emg.OFF, emg.HOLD_S = HAND["on"] / 100.0, min(HAND["off"], 0.85 * HAND["on"]) / 100.0, HAND["hold"] / 1000.0
+        self.est.min_conf = HAND["focus"] / 100.0
 
     # ---- values shown on the screen
     @property
@@ -455,7 +591,7 @@ class Job(threading.Thread):
 
 def sketch_of(board: str, case: int, signal: str) -> Path:
     """Folder with the source of the program of a board, for the Arduino IDE."""
-    if board not in FIRMWARE_OF:
+    if program_of(board, case, signal) == "Any":
         return CODES / "Other_Boards" / "Any_Board_Signals"
     return CODES / ("Case1_Hand_Exoskeleton" if case == 1 else "Case2_Prosthetic_Hand") / signal / f"Case{case}_{signal}_{'ESP32' if board == 'esp32' else 'Arduino'}"
 
@@ -478,13 +614,13 @@ class BoardDialog(QDialog):
             self.board.addItem(L(name), key)
         for c in sorted(CASES):
             self.case.addItem(CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
-        for q in ("EEG", "EMG"):
+        for q in ("EEG", "EMG", "EEG+EMG"):
             self.signal.addItem(q, q)
         if win.link is not None:
             self.port.setCurrentIndex(max(0, self.port.findData(win.link.port)))
         self.board.setCurrentIndex(max(0, self.board.findData(win.board_type(self.port.currentData()))))
         self.case.setCurrentIndex(self.case.findData(win.case))
-        self.signal.setCurrentIndex(1 if win._control() == "EMG" else 0)
+        self.signal.setCurrentIndex(SOURCES.index(win._control()))
         self.b_find = QPushButton(T("d_find"))
         self.b_find.clicked.connect(self._find)
         row = QHBoxLayout()
@@ -577,16 +713,113 @@ class BoardDialog(QDialog):
 
     def _save(self, folder=None) -> None:
         src = sketch_of(self.board.currentData(), self.case.currentData(), self.signal.currentData())
-        folder = folder or QFileDialog.getExistingDirectory(self, T("b_save"), str(Path.home()))
-        if folder:
-            shutil.copytree(src, Path(folder) / src.name, dirs_exist_ok=True)
-            self.text.setText(T("d_saved", p=Path(folder) / src.name))
+        out = self.win._copy_sketch(src, folder)
+        if out is not None:
+            self.text.setText(T("d_saved", p=out))
 
     def done(self, code: int) -> None:  # noqa: A003
         if self.job is not None and not self.job.done:               # never leave a half-written program
             return
         self.win.board_hold = False
         super().done(code)
+
+
+# =============================================================================== the assistant
+class ChatBox(QFrame):
+    """Window of "Nabd": the person writes or presses a button, the program answers and does it. No internet."""
+
+    def __init__(self, win) -> None:
+        super().__init__(win)
+        self.win = win
+        self.history: list = []                                  # (who, text)
+        self.setObjectName("chat")
+        th = TH()
+        self.setStyleSheet(f"QFrame#chat{{background:{th['panel']}; border:2px solid #0d9488; border-radius:14px;}}")
+        v = QVBoxLayout(self)
+        v.setContentsMargins(10, 8, 10, 10)
+        h = QHBoxLayout()
+        title = QLabel(T("as_title"))
+        title.setStyleSheet("font-weight:700; color:#0d9488;")
+        h.addWidget(title, 1)
+        x = QPushButton("\u2715")
+        x.setFixedSize(30, 30)
+        x.clicked.connect(self.hide)
+        h.addWidget(x)
+        v.addLayout(h)
+        self.view = QScrollArea()
+        self.view.setWidgetResizable(True)
+        self.view.setFrameShape(QFrame.NoFrame)
+        body = QWidget()
+        self.lay = QVBoxLayout(body)
+        self.lay.addStretch(1)
+        self.view.setWidget(body)
+        v.addWidget(self.view, 1)
+        self.view.verticalScrollBar().rangeChanged.connect(lambda _, hi: self.view.verticalScrollBar().setValue(hi))
+        self.buttons = QGridLayout()
+        v.addLayout(self.buttons)
+        h = QHBoxLayout()
+        self.edit = QLineEdit()
+        self.edit.setPlaceholderText(T("as_type"))
+        self.edit.setMinimumHeight(34)
+        self.edit.returnPressed.connect(lambda: self.ask(self.edit.text()))
+        send = QPushButton(T("as_send"))
+        send.setStyleSheet("background:#0d9488; color:white; font-weight:700;")
+        send.clicked.connect(lambda: self.ask(self.edit.text()))
+        h.addWidget(self.edit, 1)
+        h.addWidget(send)
+        v.addLayout(h)
+
+    def _bubble(self, text: str, mine: bool) -> None:
+        self.history.append(("you" if mine else "nabd", text))
+        lb = QLabel(text)
+        lb.setTextFormat(Qt.PlainText)
+        lb.setWordWrap(True)
+        lb.setStyleSheet(f"background:{'#0d9488' if mine else TH()['bg']}; color:{'white' if mine else TH()['fg']}; border-radius:10px; padding:8px 10px; font-size:13px;")
+        h = QHBoxLayout()
+        h.addStretch(1) if mine else None
+        h.addWidget(lb, 6)
+        h.addStretch(1) if not mine else None
+        self.lay.addLayout(h)
+
+    def say(self, text: str, buttons=()) -> None:
+        self._bubble(text, False)
+        while self.buttons.count():
+            w = self.buttons.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
+        for i, key in enumerate(buttons):
+            b = QPushButton(assistant.BUTTONS[key][SET["lang"] == "ar"])
+            b.setStyleSheet("QPushButton{border:1px solid #0d9488; border-radius:13px; padding:5px 8px; font-weight:600;} QPushButton:hover{background:#0d9488; color:white;}")
+            b.clicked.connect(lambda _=False, k=key: self.press(k))
+            self.buttons.addWidget(b, i // 2, i % 2)
+
+    def greet(self) -> None:
+        self.say(assistant.answer("hello", SET["lang"]), assistant.INTENTS["hello"][3])
+
+    def press(self, key: str) -> None:
+        self._bubble(assistant.BUTTONS[key][SET["lang"] == "ar"], True)
+        self._do(key, None)
+
+    def ask(self, text: str) -> None:
+        text = text.strip()
+        if not text:
+            return
+        self.edit.clear()
+        self._bubble(text, True)
+        intent, _, n = self.win.nabd.understand(text)
+        self._do(intent, n)
+
+    def _do(self, intent: str, n) -> None:
+        lang = SET["lang"]
+        reply, buttons = self.win.command(intent, n)
+        if lang != SET["lang"]:                                  # the language was changed: a new window, same words
+            old, self.win.chat = self, None
+            self.win.toggle_chat()
+            self.win.chat.say(reply, buttons)
+            old.hide()
+            old.deleteLater()
+            return
+        self.say(reply, buttons)
 
 
 # =============================================================================== widgets
@@ -705,7 +938,7 @@ class SettingsDialog(QDialog):
 # ------------------------------------------------------------------ last session of each device (shown on the welcome page)
 def last_sessions() -> dict:
     try:
-        d = json.loads((OUT_BASE / "last_session.json").read_text(encoding="utf-8"))
+        d = json.loads((DATA_DIR / "last_session.json").read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -713,18 +946,20 @@ def last_sessions() -> dict:
 
 def load_settings() -> None:
     try:
-        d = json.loads((OUT_BASE / "settings.json").read_text(encoding="utf-8"))
+        d = json.loads((DATA_DIR / "settings.json").read_text(encoding="utf-8"))
         ok = {"lang": ("en", "ar"), "theme": ("light", "dark"), "font": (9, 10, 12), "hist": (10, 30, 60), "speed": (0, 1, 2, 3), "feats": (True, False)}
         SET.update({k: d[k] for k in ok if d.get(k) in ok[k]})
         SESSION.update({k: str(d.get("session", {}).get(k, v)) for k, v in SESSION.items()})
+        SET["auto_install"] = d.get("auto_install") is not False
+        HAND.update({k: min(max(float(d.get("hand", {}).get(k, v)), HAND_RANGE[k][0]), HAND_RANGE[k][1]) for k, v in HAND_DEFAULT.items()})
     except (OSError, ValueError, AttributeError):
         pass
 
 
 def save_settings() -> None:
     try:
-        OUT_BASE.mkdir(parents=True, exist_ok=True)
-        (OUT_BASE / "settings.json").write_text(json.dumps({**SET, "session": {k: SESSION[k] for k in ("operator", "reviewer")}}, indent=1, ensure_ascii=False), encoding="utf-8")
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        (DATA_DIR / "settings.json").write_text(json.dumps({**SET, "hand": HAND, "session": {k: SESSION[k] for k in ("operator", "reviewer")}}, indent=1, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
 
@@ -733,8 +968,8 @@ def save_session(case: int, **values) -> None:
     d = last_sessions()
     d[str(case)] = values
     try:
-        OUT_BASE.mkdir(parents=True, exist_ok=True)
-        (OUT_BASE / "last_session.json").write_text(json.dumps(d, indent=1), encoding="utf-8")
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        (DATA_DIR / "last_session.json").write_text(json.dumps(d, indent=1), encoding="utf-8")
     except OSError:                                              # read-only folder: the program works without it
         pass
 
@@ -1092,7 +1327,7 @@ class PresentPage(QWidget):
         top.addWidget(logo_label("university_logo", 58, 80))
         top.addWidget(logo_label("faculty_logo", 58, 66))
         top.addWidget(self.title, 1)
-        self.big = f"QPushButton{{background:{th['panel']}; color:{th['fg']}; border:2px solid {th['grid']}; border-radius:10px; font-size:18px; font-weight:700; padding:8px 16px;}} QPushButton:hover{{border-color:#0d9488;}} QPushButton:checked{{background:#0d9488; color:white; border-color:#0d9488;}}"
+        self.big = f"QPushButton{{background:{th['panel']}; color:{th['fg']}; border:2px solid {th['grid']}; border-radius:10px; font-size:18px; font-weight:700; padding:8px 16px;}} QPushButton:hover{{border-color:#0d9488;}} QPushButton:disabled{{color:{th['muted']};}} QPushButton:checked{{background:#0d9488; color:white; border-color:#0d9488;}}"
         top.addWidget(self._button(T("exit_present"), win._toggle_present))
         v.addLayout(top)
         mid = QHBoxLayout()
@@ -1121,7 +1356,9 @@ class PresentPage(QWidget):
         low = QHBoxLayout()
         low.setSpacing(12)
         low.addWidget(self._button("\u25B6  " + T("start"), win._start))
-        low.addWidget(self._button(T("pause"), win._pause))
+        self.b_pause, self.b_stop = self._button(T("pause"), win._pause), self._button("\u25A0  " + T("stop"), win._stop)
+        low.addWidget(self.b_pause)
+        low.addWidget(self.b_stop)
         low.addWidget(self._button(T("demo_btn"), win._demo_start))
         low.addSpacing(18)
         self.b_ctl = []
@@ -1209,6 +1446,9 @@ class PresentPage(QWidget):
         self.canvas.draw_idle()
 
 
+EXPORT_NAMES = {"pdf": "Run_Report.pdf", "xlsx": "Run_Report.xlsx", "csv": "Run_Data.csv", "png": "Run_Report.png"}
+
+
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
@@ -1221,10 +1461,20 @@ class MainWindow(QMainWindow):
         self.rec = None
         self.rec_i = 0
         self.running = False
+        self.paused = self.stopped = self._stored = False       # stopped: ended with Stop, the plots stay on the screen
+        self._opening = 0.0                                      # seconds left to open the hand after Stop
+        self._board_stopped = False                              # Stop also stopped the motors of the board
         self.link: BoardLink | None = None                       # connected board
         self.link_ready = False                                  # its program is known and the run may start
         self.board_hold = False                                  # the port is in use by the installer
         self.board_kind = "auto"                                 # type chosen by the user
+        self.job: Job | None = None                              # code being installed on a board by the program itself
+        self._installed: set = set()                             # ports that got their code since they were plugged in (no loops)
+        self._pulled: dict = {}                                  # port: time it was last seen
+        self.tune: dict | None = None                            # recording for the AI settings
+        self.ai = AutoSettings()
+        self.nabd = assistant.Assistant()
+        self.chat = None                                         # window of the assistant
         self._ports: dict = {}                                   # port: guesses, as at the last look
         self._board_text = ("none", "")
         self._estop_board, self._estop_t, self._t_emg = False, 0.0, 0.0
@@ -1238,6 +1488,8 @@ class MainWindow(QMainWindow):
         self.runs: list = []                                     # finished runs of this session (page "Runs")
         self._fault = "f_none"
         self._demo_stop = False
+        self._seen_run: dict = {}                                # the same of the stored run
+        self._run_stamp = ""                                     # start time of the run, name of its export folder
         self._seen: dict = {}                                    # control signals and test conditions met during the run
         self.hist = {k: deque() for k in ("t", "q", "ref", "F", "R", "U", "st")}    # window shown on the plots
         self.full = {k: deque(maxlen=360000) for k in (*self.hist, "N", "P", "S", "V", "mode", "state")}      # whole run (up to 1 h), used by the exports
@@ -1248,6 +1500,7 @@ class MainWindow(QMainWindow):
         self.gui_page = None
         self.welcome = None
         self.present = None
+        self._needs = ""
         self._src_eeg = 0                                        # data source to go back to when EMG is switched off
         self._build()
         self._apply_case_widgets()
@@ -1267,9 +1520,228 @@ class MainWindow(QMainWindow):
         self.scan_timer.setInterval(400)
         self.scan_timer.timeout.connect(self._scan)
         self.scan_timer.start()
-        for key, fn in (("F5", self._start), ("F6", self._pause), ("F7", self._demo_start), ("Esc", lambda: self.btn_estop.setChecked(not self.btn_estop.isChecked())),
+        self.b_nabd = QPushButton(self)                          # the assistant, on every page, bottom corner
+        self.b_nabd.clicked.connect(lambda: self.toggle_chat())
+        self._place_nabd()
+        for key, fn in (("F5", self._start), ("F6", self._pause), ("F8", lambda: self._stop()), ("F7", self._demo_start), ("Esc", lambda: self.btn_estop.setChecked(not self.btn_estop.isChecked())),
                         ("F11", self._toggle_present), ("Ctrl+P", lambda: self._export_pdf())):
             QShortcut(QKeySequence(key), self, activated=fn)
+
+    # ------------------------------------------------------------------ assistant "Nabd"
+    def _place_nabd(self) -> None:
+        if not hasattr(self, "b_nabd"):
+            return
+        self.b_nabd.setText("\U0001F4AC  " + T("as_btn"))
+        self.b_nabd.setStyleSheet("QPushButton{background:#0d9488; color:white; border:2px solid white; border-radius:22px; padding:0 18px; font-size:15px; font-weight:700;} QPushButton:hover{background:#7c3aed;}")
+        self.b_nabd.setFixedHeight(44)
+        self.b_nabd.adjustSize()
+        x = 16 if SET["lang"] == "ar" else self.width() - self.b_nabd.width() - 16
+        self.b_nabd.move(x, self.height() - self.b_nabd.height() - 34)
+        self.b_nabd.raise_()
+        if self.chat is not None:
+            w, h = min(430, self.width() - 32), min(580, self.height() - 110)
+            self.chat.setGeometry(16 if SET["lang"] == "ar" else self.width() - w - 16, self.height() - h - 86, w, h)
+            self.chat.raise_()
+
+    def resizeEvent(self, ev) -> None:  # noqa: N802
+        super().resizeEvent(ev)
+        self._place_nabd()
+
+    def toggle_chat(self) -> None:
+        if self.chat is None:
+            self.chat = ChatBox(self)
+            self.chat.greet()
+            self._place_nabd()
+            self.chat.show()
+        else:
+            self.chat.setVisible(not self.chat.isVisible())
+        self.b_nabd.raise_()
+
+    def command(self, intent: str, n: int | None = None) -> tuple:
+        """Carry out what the assistant understood. Returns (answer, buttons)."""
+        lang = SET["lang"]
+        ar = lang == "ar"
+        if intent in BOARDS:
+            self._go_gui(self.case)
+            self.set_board_type(intent)
+            self.tabs.setCurrentIndex(2)
+            name = L(BOARDS[intent])
+            text = T("as_board_ok" if self.link_ready else "as_board_wait", b=name)
+            if intent not in CASE_BOARDS:
+                text += "\n" + T("as_no_motor")
+            return text, ("start", "faster", "stronger") if self.link_ready else ("not_found", "no_board")
+        if intent in ("faster", "slower", "speed"):
+            self.set_hand(speed=n if intent == "speed" else HAND["speed"] + (15 if intent == "faster" else -15))
+        elif intent in ("stronger", "weaker", "force"):
+            self.set_hand(force=n if intent == "force" else HAND["force"] + (15 if intent == "stronger" else -15))
+        if intent in ("speed", "force"):
+            key = "faster" if intent == "speed" else "stronger"
+            return assistant.answer(key, lang, speed=int(HAND["speed"]), force=int(HAND["force"])), ("faster", "slower", "stronger")
+        _, en, arab, buttons = assistant.INTENTS[intent]
+        text = assistant.answer(intent, lang, speed=int(HAND["speed"]), force=int(HAND["force"]))
+        if intent in ("case1", "case2"):
+            self._go_gui(int(intent[-1]))
+            if self.link_ready:
+                text = (arab if ar else en).split(".")[0] + ". " + T("as_board_ok", b=L(self.board_name()))
+                buttons = ("start", "faster", "stronger")
+        elif intent == "no_board":
+            self._go_gui(self.case)
+            self.cmb_src.setCurrentIndex(1 if self._control() == "EMG" else 0)
+        elif intent in ("start", "demo"):
+            self._go_gui(self.case)
+            self.tabs.setCurrentIndex(0)
+            (self._demo_start if intent == "demo" else self._start)()
+        elif intent == "stop":
+            self._stop()
+        elif intent in ("pause", "resume"):
+            if self.paused == (intent == "resume"):
+                self._pause()
+        elif intent == "reset":
+            self._reset_click()
+        elif intent == "estop":
+            self.btn_estop.setChecked(True)
+        elif intent in ("pdf", "export_all"):
+            if len(self.full["t"]) < 3:
+                return T("as_nothing"), ("start", "demo")
+            QTimer.singleShot(300, (lambda: self._export_pdf()) if intent == "pdf" else (lambda: self._export_all()))
+        elif intent == "folder":
+            QTimer.singleShot(300, self._open_folder)
+        elif intent == "tune":
+            self._go_gui(self.case)
+            if self._control() == "EEG":
+                self.cmb_ctl.setCurrentIndex(SOURCES.index("EMG"))
+            QTimer.singleShot(300, self.start_tune)
+        elif intent == "defaults":
+            self.set_hand(**HAND_DEFAULT)
+        elif intent.startswith("sig_"):
+            self._go_gui(self.case)
+            self.cmb_ctl.setCurrentIndex(SOURCES.index({"sig_eeg": "EEG", "sig_emg": "EMG", "sig_both": "EEG+EMG"}[intent]))
+        elif intent == "present":
+            self._go_gui(self.case)
+            QTimer.singleShot(300, self._toggle_present)
+        elif intent in ("boards", "results"):
+            self._go_gui(self.case)
+            self.tabs.setCurrentIndex(2 if intent == "boards" else 4)
+        elif intent in ("arabic", "english"):
+            self._on_setting("lang", "ar" if intent == "arabic" else "en")
+        return text, buttons
+
+    # ------------------------------------------------------------------ settings of the hand
+    def set_hand(self, **values) -> None:
+        for k, v in values.items():
+            HAND[k] = min(max(float(v), HAND_RANGE[k][0]), HAND_RANGE[k][1])
+        save_settings()
+        self.eng.apply_hand()
+        self._show_hand()
+        self._send_hand()
+
+    def _send_hand(self) -> None:
+        """A board with its own motor control gets the same settings."""
+        if self.link is None or not self.link_ready or not self.link.identity.get("case"):
+            return
+        self.link.send(f"set speed {HAND['speed']:.0f}")
+        self.link.send(f"set force {HAND['force']:.0f}")
+        self.link.send(f"set emg {HAND['on']:.0f} {min(HAND['off'], 0.85 * HAND['on']):.0f} {HAND['hold']:.0f}")
+        if HAND["max_mv"] > HAND["rest_mv"] + 60:
+            self.link.send(f"set cal {HAND['rest_mv']:.0f} {HAND['max_mv']:.0f}")
+
+    HAND_ROWS = (("speed", "h_speed", "%"), ("force", "h_force", "%"), ("on", "h_on", "%"), ("hold", "h_hold", "ms"), ("focus", "h_focus", "%"))
+
+    def _hand_tab(self) -> QWidget:
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.hand_sl, self.hand_lbl = {}, {}
+        for key, name, unit in self.HAND_ROWS:
+            lab = self.hand_lbl[key] = QLabel()
+            sl = self.hand_sl[key] = QSlider(Qt.Horizontal)
+            sl.setRange(*HAND_RANGE[key])
+            sl.setMinimumHeight(24)
+            sl.valueChanged.connect(lambda x, k=key: self.set_hand(**({"on": x, "off": round(0.6 * x)} if k == "on" else {k: x})))
+            v.addWidget(lab)
+            v.addWidget(sl)
+        h = QHBoxLayout()
+        self.b_ai = QPushButton("\u2728  " + T("h_ai"))
+        self.b_ai.setStyleSheet("QPushButton{background:#7c3aed; color:white; font-weight:700; padding:8px 14px;}")
+        self.b_ai.clicked.connect(lambda: self.start_tune())
+        b = QPushButton(T("h_default"))
+        b.clicked.connect(lambda: self.set_hand(**HAND_DEFAULT))
+        h.addWidget(self.b_ai, 2)
+        h.addWidget(b, 1)
+        v.addLayout(h)
+        self.lbl_tune = QLabel(T("h_note"))
+        self.lbl_tune.setWordWrap(True)
+        v.addWidget(self.lbl_tune)
+        v.addStretch(1)
+        self._show_hand()
+        return w
+
+    def _show_hand(self) -> None:
+        if not hasattr(self, "hand_sl"):
+            return
+        for key, name, unit in self.HAND_ROWS:
+            sl = self.hand_sl[key]
+            sl.blockSignals(True)
+            sl.setValue(int(round(HAND[key])))
+            sl.blockSignals(False)
+            self.hand_lbl[key].setText(f"<b>{T(name)}</b>: \u200e{HAND[key]:.0f} {unit}\u200e")
+        self.sl_lim.blockSignals(True)
+        self.sl_lim.setValue(int(round(HAND["force"])))
+        self.sl_lim.blockSignals(False)
+        lim = self.eng.params.N_limit
+        self.lbl_lim.setText(f"{T('flimit')}: \u200e{lim:.1f} N\u200e")
+        self.hf.set_ydata([lim, lim])
+        self.tf.set_y(lim)
+        if hasattr(self, "axU"):
+            self.lon.set_ydata([HAND["on"] / 100] * 2)
+            self.loff.set_ydata([min(HAND["off"], 0.85 * HAND["on"]) / 100] * 2)
+
+    # ---- the AI chooses the settings: 5 s of rest, 5 s of contraction
+    TUNE_S = 5.0
+
+    def start_tune(self) -> None:
+        if self._control() == "EEG":
+            self.lbl_tune.setText(T("t_none"))
+            return
+        real = self.cmb_src.currentIndex() == 2 and self.board_signal() in ("EMG", "BOTH") and not self.link.identity.get("test", True)
+        if not (self.running or self.paused):
+            if self.cmb_src.currentIndex() != 2:
+                self.cmb_src.setCurrentIndex(1)
+            self._start()
+        self.tune = {"t": 0.0, "rest": [], "hold": [], "real": real, "sensor": EmgSensor(int(time.time()) % 10000)}
+        self.tabs.setCurrentIndex(2)
+        self.side.setCurrentIndex(0)
+
+    def _tune_step(self) -> None:
+        t = self.tune
+        if t is None:
+            return
+        t["t"] += TICK_MS / 1000.0
+        part = "rest" if t["t"] <= self.TUNE_S else "hold"
+        if t["real"]:
+            if self.emg_in:
+                t[part] += [mv for _, mv, _ in self.emg_in]
+        else:                                                    # no sensor: the simulated person follows the text on the screen
+            for _ in range(2):
+                t[part].append(1000 * t["sensor"].sample(0.0 if part == "rest" else 0.9))
+            self.sl_emg.setValue(0 if part == "rest" else 90)
+        if t["t"] < 2 * self.TUNE_S:
+            self.lbl_tune.setText(T("t_rest" if part == "rest" else "t_hold", s=int(self.TUNE_S * (1 if part == "rest" else 2) - t["t"]) + 1))
+            return
+        self.tune = None
+        self.sl_emg.setValue(0)
+        try:
+            got = self.ai.settings(t["rest"], t["hold"])
+        except ValueError:
+            self.lbl_tune.setText(T("t_fail"))
+            return
+        if not t["real"]:
+            got.pop("rest_mv"), got.pop("max_mv")
+        self.set_hand(**got)
+        text = T("t_ok", on=got["on"], off=got["off"], hold=got["hold"])
+        self.lbl_tune.setText(text)
+        self._console_add(f"AI settings: close {got['on']} %, open {got['off']} %, {got['hold']} ms")
+        if self.chat is not None and self.chat.isVisible():
+            self.chat.say(text, ("start", "faster", "stronger"))
 
     # ------------------------------------------------------------------ pages / settings
     def _make_welcome(self) -> None:
@@ -1313,12 +1785,13 @@ class MainWindow(QMainWindow):
     def _set_estop(self, on: bool) -> None:
         """One emergency stop, two buttons (top of the GUI and presentation page). A connected board stops too."""
         self.eng.sim.sup.estop = on
-        if self.link is not None and not self._estop_board:
+        if self.link is not None and not self._estop_board and not (self._board_stopped and not on):
             self.link.send("estop" if on else "run")
             self._estop_t = time.monotonic()
-        if on and self.eng.t > 0 and not self.running:           # also a paused hand must open
-            self.running = True
-            self.btn_pause.setText(T("pause"))
+        if on and self.stopped:
+            self._opening = 10.0
+        elif on and self.eng.t > 0 and not self.running:         # also a paused hand must open
+            self.running, self.paused = True, False
         for b in (self.btn_estop, self.present.btn_estop if self.present is not None else None):
             if b is not None:
                 b.blockSignals(True)
@@ -1343,10 +1816,7 @@ class MainWindow(QMainWindow):
         self._apply_case_widgets()
 
     def _apply_case_widgets(self) -> None:
-        cp = CASES[self.case]
         lang = SET["lang"] if SET["lang"] in ("en", "ar") else "en"
-        self.case_lbl.setText(cp["note_" + lang])
-        self.case_lbl.setStyleSheet(f"color:{TH()[f'c{self.case}']}; font-size:12px; font-weight:600;")
         self.setWindowTitle(project_title() + " - " + CASE_NAMES[self.case][lang])
         self.lF.set_color(TH()[f"c{self.case}"])
         self.lQ.set_color(TH()[f"c{self.case}"])
@@ -1369,6 +1839,7 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._apply_settings)
 
     def _go_home(self) -> None:
+        self._hold_board(True)
         self._reset()                                            # the run goes to the page "Runs" and to "Last session"
         self._make_welcome()
         self.stack.setCurrentWidget(self.welcome)
@@ -1399,58 +1870,76 @@ class MainWindow(QMainWindow):
         self.cmb_ctl.setCurrentIndex(ctl)
         self._on_control()
         self._make_present()
+        self._place_nabd()
         self._set_estop(self.eng.sim.sup.estop)
         self._make_welcome()
         self.stack.setCurrentWidget(self.gui_page if on_gui else self.welcome)
 
     # ------------------------------------------------------------------ layout
     def _build(self) -> None:
+        self._needs = ""
         th = TH()
         root = QWidget()
         self.gui_page = root
         v = QVBoxLayout(root)
         v.setContentsMargins(10, 6, 10, 4)
         v.setSpacing(4)
-        top = QHBoxLayout()                                      # one low row: logos, title, device, buttons, E-STOP
+        bar = QFrame()                                           # one low row: logos, title | device | home, settings, presentation | E-STOP
+        bar.setObjectName("bar")
+        bar.setStyleSheet(f"#bar{{background:{th['panel']}; border:1px solid {th['grid']}; border-radius:12px;}}")
+        top = QHBoxLayout(bar)
+        top.setContentsMargins(12, 6, 6, 6)
         top.setSpacing(8)
-        for stem, w_ in (("university_logo", 56), ("faculty_logo", 46), ("department_logo", 46)):
-            top.addWidget(logo_label(stem, 42, w_))
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        title = QLabel(project_title())
+        for stem, w_ in (("university_logo", 52), ("faculty_logo", 42), ("department_logo", 42)):
+            top.addWidget(logo_label(stem, 40, w_))
+        title = QLabel(project_title().replace("Controlled ", "Controlled\n").replace(" بالتحكم", "\nبالتحكم"))
         title.setFont(QFont("Arial", 12, QFont.Bold))
-        title.setStyleSheet(f"color:{th['accent']};")
-        self.case_lbl = QLabel()
-        self.case_lbl.setFont(QFont("Arial", 9))
-        for lb in (title, self.case_lbl):
-            lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            names.addWidget(lb)
-        top.addLayout(names, 1)
-        flat = f"background:{th['panel']}; color:{th['fg']}; border:1px solid {th['grid']}; border-radius:8px; font-weight:700; padding:2px 10px;"
+        title.setStyleSheet(f"color:{th['fg']}; padding:0 6px;")
+        title.setWordWrap(True)
+        title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        top.addWidget(title, 1)
+
+        def line() -> QFrame:
+            f_ = QFrame()
+            f_.setFixedSize(1, 30)
+            f_.setStyleSheet(f"background:{th['grid']};")
+            return f_
+
+        flat = f"background:{th['bg']}; color:{th['fg']}; border:1px solid {th['grid']}; border-radius:8px; font-size:13px; font-weight:600;"
         self.cmb_case = QComboBox()
         self.cmb_case.addItems([CASE_NAMES[c][SET["lang"] if SET["lang"] in ("en", "ar") else "en"].split(" (")[0] for c in sorted(CASES)])
         self.cmb_case.currentIndexChanged.connect(lambda i: self._set_case(i + 1))
-        self.cmb_case.setMinimumWidth(170)
-        self.cmb_case.setStyleSheet(f"QComboBox{{{flat}}} QComboBox:hover{{border-color:#0d9488;}} QComboBox::drop-down{{border:none; width:24px;}}")
-        b_pres = QPushButton("\u26F6  " + T("present"))
-        b_pres.setToolTip(T("present_tip"))
-        b_set = QPushButton("\u2699")
-        b_set.setToolTip(T("settings"))
-        b_home = QPushButton("\u2302")
-        b_home.setToolTip(T("home"))
-        for b_, fn in ((b_pres, self._toggle_present), (b_set, self._open_settings), (b_home, self._go_home)):
-            b_.setStyleSheet(f"QPushButton{{{flat}}} QPushButton:hover{{background:#0d9488; color:white;}}")
+        self.cmb_case.setMinimumWidth(180)
+        self.cmb_case.setToolTip(T("device"))
+        self.cmb_case.setStyleSheet(f"QComboBox{{{flat} padding:2px 12px;}} QComboBox:hover{{border-color:#0d9488;}} QComboBox::drop-down{{border:none; width:24px;}}")
+        lab = QLabel(T("device"))
+        lab.setStyleSheet(f"color:{th['muted']}; font-weight:600;")
+        top.addWidget(line())
+        top.addWidget(lab)
+        top.addWidget(self.cmb_case)
+        top.addWidget(line())
+        for sign, key, tip, fn in (("\u2302", "home", "back", self._go_home), ("\u2699", "settings", "settings", self._open_settings), ("\u26F6", "present", "present_tip", self._toggle_present)):
+            b_ = QPushButton(f"{sign}  {T(key)}")
+            b_.setToolTip(T(tip))
+            b_.setStyleSheet(f"QPushButton{{{flat} padding:2px 12px;}} QPushButton:hover{{background:#0d9488; color:white; border-color:#0d9488;}}")
             b_.clicked.connect(lambda _=False, f=fn: f())
-        for b_ in (b_set, b_home):
-            b_.setFixedWidth(42)
-            b_.setFont(QFont("Arial", 14))
-        self.btn_estop = estop_button(18)
-        self.btn_estop.setFixedWidth(225)
+            b_.setFixedHeight(42)
+            top.addWidget(b_)
+        self.pill = QPushButton()                                # Connected (green) or Disconnected (red)
+        self.pill.setFixedHeight(42)
+        self.pill.setMinimumWidth(170)
+        self.pill.clicked.connect(lambda: self.tabs.setCurrentIndex(2))
+        top.addWidget(line())
+        top.addWidget(self.pill)
+        self._pill_state = None
+        self.btn_estop = estop_button(17)
+        self.btn_estop.setFixedWidth(215)
         self.btn_estop.toggled.connect(self._set_estop)
-        for w_ in (self.cmb_case, b_pres, b_set, b_home, self.btn_estop):
-            w_.setFixedHeight(46)
-            top.addWidget(w_)
-        v.addLayout(top)
+        top.addWidget(line())
+        for w_ in (self.cmb_case, self.btn_estop):
+            w_.setFixedHeight(42)
+        top.addWidget(self.btn_estop)
+        v.addWidget(bar)
 
         body = QHBoxLayout()
 
@@ -1459,13 +1948,13 @@ class MainWindow(QMainWindow):
         left.setSpacing(8)
         left_w = QWidget()
         left_w.setLayout(left)
-        left_w.setFixedWidth(300)
+        left_w.setFixedWidth(318)
         left_sa = QScrollArea()
         left_sa.setWidget(left_w)
         left_sa.setWidgetResizable(True)
         left_sa.setFrameShape(QFrame.NoFrame)
         left_sa.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        left_sa.setFixedWidth(325)
+        left_sa.setFixedWidth(340)
         body.addWidget(left_sa, 0)
         g0 = QGroupBox(T("control"))
         l0 = QVBoxLayout(g0)
@@ -1490,6 +1979,7 @@ class MainWindow(QMainWindow):
         self.cmb_src = QComboBox()
         self.cmb_src.addItems([T("src0"), T("src1"), T("src2")])
         self.cmb_src.currentIndexChanged.connect(self._on_source)
+        self.cmb_src.activated.connect(lambda i: self.tabs.setCurrentIndex(2) if i == 2 and not self.link_ready else None)
         l1.addWidget(self.cmb_src)
         self.cmb_rec = QComboBox()
         l1.addWidget(self.cmb_rec)
@@ -1530,10 +2020,15 @@ class MainWindow(QMainWindow):
         self.btn_pause = QPushButton(T("pause"))
         self.btn_pause.clicked.connect(self._pause)
         self.btn_reset = QPushButton(T("reset"))
-        self.btn_reset.clicked.connect(self._reset)
+        self.btn_reset.clicked.connect(self._reset_click)
+        self.btn_stop = QPushButton("\u25A0  " + T("stop"))     # ends the run; the E-STOP at the top is for an emergency
+        self.btn_stop.setToolTip(T("stop_tip"))
+        self.btn_stop.setStyleSheet("QPushButton{background:#334155; color:white; font-weight:700; padding:8px;} QPushButton:disabled{background:#cbd5e1; color:#64748b;}")
+        self.btn_stop.clicked.connect(lambda: self._stop())
         l2.addWidget(self.btn_start, 0, 0)
         l2.addWidget(self.btn_pause, 0, 1)
-        l2.addWidget(self.btn_reset, 1, 0, 1, 2)
+        l2.addWidget(self.btn_reset, 1, 0)
+        l2.addWidget(self.btn_stop, 1, 1)
         self.btn_demo = QPushButton(T("demo"))
         self.btn_demo.setStyleSheet("background:#7c3aed; color:white; font-weight:700; padding:6px;")
         self.btn_demo.clicked.connect(self._demo_start)
@@ -1551,7 +2046,7 @@ class MainWindow(QMainWindow):
         b = self.b_exp["folder"] = QPushButton(T("open_folder"))
         b.clicked.connect(lambda: self._open_folder())
         l2e.addWidget(b, 3, 0, 1, 2)
-        for b_ in (self.btn_start, self.btn_pause, self.btn_reset, self.btn_demo, *self.b_exp.values()):
+        for b_ in (self.btn_start, self.btn_pause, self.btn_reset, self.btn_stop, self.btn_demo, *self.b_exp.values()):
             b_.setMinimumHeight(28)
         left.addWidget(g2)
 
@@ -1588,7 +2083,7 @@ class MainWindow(QMainWindow):
         l6.addWidget(self.lbl_lim)
         self.sl_lim = QSlider(Qt.Horizontal)
         self.sl_lim.setRange(30, 100)
-        self.sl_lim.setValue(100)
+        self.sl_lim.setValue(int(HAND["force"]))
         self.sl_lim.setMinimumHeight(24)
         self.sl_lim.valueChanged.connect(self._on_limit)
         l6.addWidget(self.sl_lim)
@@ -1617,7 +2112,7 @@ class MainWindow(QMainWindow):
         left.addStretch(1)
         for w_ in left_w.findChildren((QPushButton, QComboBox, QLineEdit)):
             w_.setMinimumHeight(32)
-            if isinstance(w_, QPushButton):
+            if isinstance(w_, QPushButton) and "{" not in w_.styleSheet():
                 w_.setStyleSheet((w_.styleSheet() or "") + " padding:4px 8px;")
         for gb_ in left_w.findChildren(QGroupBox):
             gb_.setStyleSheet("QGroupBox{margin-top:16px; padding-top:8px; font-weight:700;} QGroupBox::title{subcontrol-origin:margin; left:8px;}")
@@ -1641,8 +2136,8 @@ class MainWindow(QMainWindow):
         (self.lS,) = self.axE.plot([], [], color="#0d9488", lw=2, drawstyle="steps-post")         # state set by hand (no EEG signal)
         (self.lE,) = self.axE.plot([], [], lw=.7, color="#111827")
         (self.lU,) = self.axU.plot([], [], color="#d97706", lw=1.2)
-        self.axU.axhline(EmgController.ON, color="#16a34a", ls=":", lw=.9)
-        self.axU.axhline(EmgController.OFF, color="#dc2626", ls=":", lw=.9)
+        self.lon = self.axU.axhline(HAND["on"] / 100, color="#16a34a", ls=":", lw=.9)
+        self.loff = self.axU.axhline(min(HAND["off"], 0.85 * HAND["on"]) / 100, color="#dc2626", ls=":", lw=.9)
         self.axU.set_ylim(-0.05, 1.25)
         (self.lT,) = self.axQ.plot([], [], "--", lw=.9, color="#94a3b8", label=L("reference"))
         (self.lQ,) = self.axQ.plot([], [], color="#0d9488", label=L("closure"))
@@ -1727,6 +2222,7 @@ class MainWindow(QMainWindow):
         ab.setMargin(20)
         tabs.addTab(ab, T("tab_about"))
         v.addWidget(tabs, 1)
+        self._show_hand()
 
     # ------------------------------------------------------------------ test conditions
     def _on_fault(self, i: int) -> None:
@@ -1739,6 +2235,8 @@ class MainWindow(QMainWindow):
         self._console_add("object placed in the hand" if on else "object removed")
 
     def _on_limit(self, percent: int) -> None:
+        if percent != HAND["force"]:
+            self.set_hand(force=percent)
         lim = self.eng.params.N_limit = self._limit_default * percent / 100.0
         self.lbl_lim.setText(f"{T('flimit')}: \u200e{lim:.1f} N\u200e")
         self.hf.set_ydata([lim, lim])
@@ -1815,26 +2313,65 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ page "Boards"
     def _board_tab(self) -> QWidget:
         w = QWidget()
-        page = QVBoxLayout(w)
-        steps = QLabel(T("b_steps"))
-        steps.setWordWrap(True)
-        steps.setStyleSheet(f"background:{TH()['panel']}; border:1px solid {TH()['grid']}; border-radius:9px; padding:9px;")
-        page.addWidget(steps)
-        lay = QHBoxLayout()
-        page.addLayout(lay, 1)
+        lay = QHBoxLayout(w)
+        lay.setSpacing(12)
         left = QVBoxLayout()
         self.lbl_board = QLabel()
         self.lbl_board.setAlignment(Qt.AlignCenter)
         self.lbl_board.setWordWrap(True)
-        self.lbl_board.setMinimumHeight(54)
+        self.lbl_board.setMinimumHeight(58)
         left.addWidget(self.lbl_board)
+        g = QGroupBox(T("g_setup"))
+        gs = QGridLayout(g)
+        gs.setContentsMargins(12, 10, 12, 10)
+        gs.setHorizontalSpacing(12)
+        gs.setVerticalSpacing(9)
+        gs.setColumnStretch(1, 1)
+        self.step_no, self.step_txt = [], []
+        for i in range(5):
+            n, t = QLabel(str(i + 1)), QLabel(T(f"s{i + 1}"))
+            n.setFixedSize(30, 30)
+            n.setAlignment(Qt.AlignCenter)
+            t.setWordWrap(True)
+            gs.addWidget(n, i, 0, Qt.AlignTop)
+            gs.addWidget(t, i, 1)
+            self.step_no.append(n)
+            self.step_txt.append(t)
+        self.cmb_kind = QComboBox()                              # the same choice as in the panel "Data source"
+        for i in range(self.cmb_board.count()):
+            self.cmb_kind.addItem(T("b_auto").capitalize() if i == 0 else self.cmb_board.itemText(i), self.cmb_board.itemData(i))
+        self.cmb_kind.setCurrentIndex(self.cmb_board.currentIndex())
+        self.cmb_kind.currentIndexChanged.connect(lambda i: self.set_board_type(self.cmb_kind.itemData(i)))
+        self.cmb_dev, self.cmb_sig = QComboBox(), QComboBox()
+        for c in sorted(CASES):
+            self.cmb_dev.addItem(CASE_NAMES[c][SET["lang"]].split(" (")[0], c)
+        self.cmb_sig.addItems(list(SOURCES))
+        self.cmb_dev.activated.connect(lambda i: self._set_case(self.cmb_dev.itemData(i)))
+        self.cmb_sig.activated.connect(lambda i: self.cmb_ctl.setCurrentIndex(SOURCES.index(self.cmb_sig.itemText(i))))
         h = QHBoxLayout()
-        for txt, fn in ((T("b_install"), self._board_dialog), (T("b_save"), self._save_sketch)):
-            b = QPushButton(txt)
-            b.setMinimumHeight(36)
-            b.clicked.connect(lambda _=False, f=fn: f())
-            h.addWidget(b)
-        left.addLayout(h)
+        h.addWidget(self.cmb_dev, 3)
+        h.addWidget(self.cmb_sig, 1)
+        self.cmb_port2 = QComboBox()                             # only shown when there is more than one port
+        self.cmb_port2.activated.connect(lambda i: self.connect_board(self.cmb_port2.itemData(i)))
+        self.b_code = QPushButton()
+        self.b_code.clicked.connect(lambda: self._save_sketch() if self._page_kind() == "other" else self._board_dialog())
+        self.b_live = QPushButton(T("go_live"))
+        self.b_live.clicked.connect(lambda: self.tabs.setCurrentIndex(0) if self.running or self.paused else (self._start(), self.tabs.setCurrentIndex(0)))
+        for b in (self.b_code, self.b_live):
+            b.setStyleSheet("QPushButton{background:#0d9488; color:white; font-weight:700; padding:6px 12px;} QPushButton:disabled{background:#cbd5e1; color:#64748b;}")
+        gs.addWidget(self.cmb_kind, 0, 2)
+        gs.addLayout(h, 1, 2)
+        gs.addWidget(self.cmb_port2, 2, 2)
+        gs.addWidget(self.b_code, 3, 2)
+        gs.addWidget(self.b_live, 4, 2)
+        for x in (self.cmb_kind, self.cmb_dev, self.cmb_sig, self.cmb_port2, self.b_code, self.b_live):
+            x.setMinimumHeight(34)
+        gs.setColumnMinimumWidth(2, 270)
+        self.chk_auto = QCheckBox(T("auto_inst"))
+        self.chk_auto.setChecked(SET["auto_install"])
+        self.chk_auto.toggled.connect(lambda on: (SET.__setitem__("auto_install", on), save_settings()))
+        gs.addWidget(self.chk_auto, 5, 0, 1, 3)
+        left.addWidget(g)
         self.tab_board = QTableWidget(5, 3)
         self.tab_board.setHorizontalHeaderLabels([L(q) for q in ("Actuator", "Position [mm]", "Force [N]")])
         self.tab_board.verticalHeader().setVisible(False)
@@ -1844,13 +2381,14 @@ class MainWindow(QMainWindow):
         self.tab_sup = QTableWidget(len(BOARDS), 4)                  # shown while no board with motors is connected
         self.tab_sup.setHorizontalHeaderLabels([T("b_sup"), *(CASE_NAMES[c][SET["lang"]].split(" (")[0] for c in (1, 2)), T("s_how")])
         self.tab_sup.verticalHeader().setVisible(False)
-        self.tab_sup.verticalHeader().setDefaultSectionSize(40)
+        self.tab_sup.verticalHeader().setDefaultSectionSize(26)
         self.tab_sup.setEditTriggers(QTableWidget.NoEditTriggers)
         self.tab_sup.setSelectionMode(QAbstractItemView.NoSelection)
         self.tab_sup.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.tab_sup.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.tab_sup.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         for r, (key, name) in enumerate(BOARDS.items()):
-            both = key in ("esp32", "mega")
-            for k, txt in enumerate((L(name), T("s_sig" if key == "other" else "s_both"), T("s_both" if both else "s_sig"), T("s_here" if key in FIRMWARE_OF else "s_ide"))):
+            for k, txt in enumerate((L(name), T("s_both" if key in CASE_BOARDS else "s_sig"), T("s_both" if key in ("esp32", "mega") else "s_sig"), T("s_here" if key in FIRMWARE_OF else "s_ide"))):
                 it = QTableWidgetItem(txt)
                 it.setTextAlignment(Qt.AlignCenter)
                 self.tab_sup.setItem(r, k, it)
@@ -1861,33 +2399,94 @@ class MainWindow(QMainWindow):
         left.addWidget(self.chk_pc)
         lay.addLayout(left, 5)
         right = QVBoxLayout()
+        self.side = QTabWidget()
+        self.side.addTab(self._hand_tab(), T("tab_set"))
+        g = QWidget()
+        gl = QVBoxLayout(g)
+        gl.setContentsMargins(12, 8, 12, 10)
+        self.lbl_needs = QLabel()
+        self.lbl_needs.setWordWrap(True)
+        self.lbl_needs.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.lbl_needs.setStyleSheet("font-weight:400;")
+        gl.addWidget(self.lbl_needs)
+        gl.addStretch(1)
+        self.side.addTab(g, T("g_needs"))
+        right.addWidget(self.side, 3)
         g = QGroupBox(T("board_cmd"))
         gl = QGridLayout(g)
         gl.setContentsMargins(12, 14, 12, 12)
-        for i, (txt, cmd) in enumerate((("Save open position", "cal open"), ("Save closed position", "cal close"), ("Calibrate EMG", "cal emg"), ("Run", "run"), ("E-STOP", "estop"), ("Help", "help"))):
+        for i, (txt, cmd) in enumerate((("Save open position", "cal open"), ("Save closed position", "cal close"), ("Calibrate EMG", "cal emg"), (T("use_sensor"), "test off"), (T("use_test"), "test on"), ("Run", "run"), ("E-STOP", "estop"), ("Help", "help"))):
             b = QPushButton(L(txt))
             b.setMinimumHeight(34)
             if cmd == "estop":
                 b.setStyleSheet("background:#dc2626; color:white; font-weight:700;")
             b.clicked.connect(lambda _=False, c=cmd: self._board_send(c))
-            gl.addWidget(b, i // 3, i % 3)
+            gl.addWidget(b, i // 4, i % 4)
         self.ed_cmd = QLineEdit()
         self.ed_cmd.setLayoutDirection(Qt.LeftToRight)
         self.ed_cmd.setPlaceholderText("jog 1 4 200    |    cal force 2 1.0")
         self.ed_cmd.returnPressed.connect(self._board_line)
-        gl.addWidget(self.ed_cmd, 2, 0, 1, 2)
+        gl.addWidget(self.ed_cmd, 2, 0, 1, 3)
         b = QPushButton(T("send"))
         b.clicked.connect(self._board_line)
-        gl.addWidget(b, 2, 2)
+        gl.addWidget(b, 2, 3)
         right.addWidget(g)
         right.addWidget(QLabel(T("board_msg")))
         self.board_log = QPlainTextEdit()
         self.board_log.setReadOnly(True)
         self.board_log.setLayoutDirection(Qt.LeftToRight)
         self.board_log.setMaximumBlockCount(500)
+        self.board_log.setMaximumHeight(130)
         right.addWidget(self.board_log, 1)
         lay.addLayout(right, 6)
         return w
+
+    def _page_kind(self) -> str:
+        """Board of the page: the choice of the user, else the connected board, else the ESP32."""
+        return self.board_type(self.link.port) if self.link is not None else self.board_kind if self.board_kind != "auto" else "esp32"
+
+    def _show_steps(self) -> None:
+        """Page Boards: the five steps, green when done, and what the chosen board needs."""
+        kind, sig = self._page_kind(), self._control()
+        self.cmb_dev.setCurrentIndex(self.cmb_dev.findData(self.case))
+        self.cmb_sig.setCurrentIndex(self.cmb_sig.findText(sig))
+        text = needs_text(kind, self.case, sig)
+        if self._needs != text:
+            self._needs = text
+            self.lbl_needs.setText(text)
+        d = self.link.identity if self.link is not None and self.link_ready else {}
+        have = self.board_signal()
+        right = self.link_ready and (not d or not d.get("case") or d["case"] == self.case) and (have == sig or have == "BOTH")
+        ports = [(self.cmb_port.itemText(i), self.cmb_port.itemData(i)) for i in range(self.cmb_port.count()) if self.cmb_port.itemData(i)]
+        if [self.cmb_port2.itemData(i) for i in range(self.cmb_port2.count())] != [p for _, p in ports]:
+            self.cmb_port2.clear()
+            for t, p in ports:
+                self.cmb_port2.addItem(t, p)
+        if self.link is not None:
+            self.cmb_port2.setCurrentIndex(self.cmb_port2.findData(self.link.port))
+        many = len(ports) > 1 or bool(ports) and self.link is None
+        self.cmb_port2.setVisible(many)
+        plugged = bool(ports)
+        on = right and (self.running or self.paused) and self.cmb_src.currentIndex() == 2
+        s3 = T("s3_many") if many and self.link is None else T("s3_ok", p=ltr(self.link.port if self.link is not None else ports[0][1])) if plugged else T("s3_no")
+        asking = self.link is not None and not self.link_ready and self._board_text[0] == "wait"
+        s4 = (T("s4_ok") if right else T("s4_other", c=CASE_NAMES[d["case"]][SET["lang"]].split(" (")[0] if d.get("case") else L(self.board_name()), s=have) if self.link_ready
+              else T("s4_wait") if asking else T("s4_no") if self._board_text[0] == "bad" and plugged else T("s4_hint"))
+        if self.job is not None:
+            s4 = T("s4_auto", p=int(100 * self.job.share))
+        s5 = T("s5_ok") if on else T("s5_stop") if right else T("s5_no")
+        done = (True, True, plugged, right, on)
+        th = TH()
+        for i, (n, t, ok) in enumerate(zip(self.step_no, self.step_txt, done)):
+            now = not ok and all(done[:i])
+            n.setText("\u2713" if ok else str(i + 1))
+            n.setStyleSheet(f"background:{'#15803d' if ok else '#2563eb' if now else th['bg']}; color:{'white' if ok or now else th['muted']}; border-radius:15px; font-weight:700; font-size:14px;")
+            sub = {0: L(self.board_name()) if self.link_ready else "", 2: s3, 3: s4, 4: s5}.get(i, "")
+            t.setText(f"<b>{T(f's{i + 1}')}</b>" + (f"<br><span style='color:{'#15803d' if ok else th['muted']}; font-weight:400;'>{sub}</span>" if sub else ""))
+        self.b_code.setText(T("b_save") if kind == "other" else T("b_install"))
+        self.b_code.setEnabled(self.job is None and (kind == "other" or plugged))
+        self.b_live.setText(T("go_live") if on or not right else T("start"))
+        self.b_live.setEnabled(right)
 
     def _board_send(self, cmd: str) -> None:
         if self.link is not None and not self.link.error:
@@ -1908,11 +2507,20 @@ class MainWindow(QMainWindow):
         self.dialog = d
 
     def _save_sketch(self, folder=None) -> None:
-        folder = folder or QFileDialog.getExistingDirectory(self, T("b_save"), str(Path.home()))
-        if folder:
-            src = sketch_of(self.board_type(self.cmb_port.currentData()), self.case, "EMG" if self._control() == "EMG" else "EEG")
-            shutil.copytree(src, Path(folder) / src.name, dirs_exist_ok=True)
-            self.statusBar().showMessage(T("d_saved", p=Path(folder) / src.name))
+        """Copy the Arduino code of the chosen board to Exports/Arduino_Code."""
+        self._copy_sketch(sketch_of(self._page_kind(), self.case, self._control()), folder)
+
+    def _copy_sketch(self, src: Path, folder=None) -> Path | None:
+        out = Path(folder) if folder else export_folder() / "Arduino_Code"
+        try:
+            shutil.copytree(src, out / src.name, dirs_exist_ok=True)
+        except OSError as exc:
+            self._export_failed(out / src.name, exc)
+            return None
+        self.statusBar().showMessage(T("d_saved", p=out / src.name))
+        if folder is None:
+            self._export_done(out / src.name)
+        return out / src.name
 
     # ---- connection: the run starts by itself when a board is plugged in
     def board_type(self, port) -> str:
@@ -1920,16 +2528,16 @@ class MainWindow(QMainWindow):
         if self.board_kind != "auto":
             return self.board_kind
         if self.link is not None and self.link.port == port and self.link.identity:
-            name = self.link.identity["board"]
-            guess = self._ports.get(port, ())
-            return {"ESP32": "esp32", "MEGA2560": "mega", "ATMEGA328P": "uno" if guess[:1] == ("uno",) else "nano"}.get(name, "other")
+            kind = KIND_OF_ID.get(self.link.identity["board"], "other")
+            return "nano" if kind == "uno" and self._ports.get(port, ())[:1] != ("uno",) else kind
         return (self._ports.get(port) or ("uno",))[0]
 
     def set_board_type(self, kind: str) -> None:
         self.board_kind = kind
-        self.cmb_board.blockSignals(True)
-        self.cmb_board.setCurrentIndex(max(0, self.cmb_board.findData(kind)))
-        self.cmb_board.blockSignals(False)
+        for c in (self.cmb_board, self.cmb_kind):
+            c.blockSignals(True)
+            c.setCurrentIndex(max(0, c.findData(kind)))
+            c.blockSignals(False)
         self._ports = {p: g for p, g in self._ports.items() if self.link is not None and p == self.link.port}      # look at the other ports again
 
     def connect_board(self, port) -> None:
@@ -1948,12 +2556,19 @@ class MainWindow(QMainWindow):
         if self.link is not None:
             self.link.close()
             self._ports.pop(self.link.port, None)                    # the next look finds it as a new board
-        self.link, self.link_ready = None, False
+        self.link, self.link_ready, self._board_stopped = None, False, False
         self._board_text = ("none", "")
 
     def _scan(self) -> None:
         """Called 2.5 times per second: new boards, lost boards, answer of the board."""
         found = {p: g for p, _, g in self.watch.found}
+        now = time.monotonic()
+        self._pulled.update(dict.fromkeys(found, now))
+        self._installed = {p for p in self._installed if now - self._pulled.get(p, 0) < 8}      # plugged again = a new board
+        if self.job is not None:
+            self._poll_install()
+            self._show_board()
+            return
         if [self.cmb_port.itemData(i) for i in range(self.cmb_port.count())] != (list(found) or [None]):
             self.cmb_port.blockSignals(True)
             self.cmb_port.clear()
@@ -1966,6 +2581,10 @@ class MainWindow(QMainWindow):
             new = [p for p, g in found.items() if p not in self._ports and (g or self.board_kind != "auto")]
             self._ports = found
             if new:
+                if is_drive(new[0]):                             # an empty Raspberry Pi Pico shows itself as a USB drive
+                    if self._may_install(new[0]):
+                        self.auto_install(new[0], found[new[0]][0])
+                    return
                 self.connect_board(new[0])
         link = self.link
         if link is None:
@@ -1986,6 +2605,8 @@ class MainWindow(QMainWindow):
         elif not self.link_ready:
             if link.identity or (link.lines > 100 and time.monotonic() - self._link_t > 5):      # the second kind: an older program that only sends EEG
                 self._board_ready()
+            elif self._board_text[0] == "wait" and time.monotonic() - self._link_t > 6.5 and self._may_install(link.port) and (self.board_kind != "auto" or found.get(link.port)):
+                self.auto_install(link.port, None if self.board_kind == "auto" else self.board_kind)
             elif time.monotonic() - self._link_t > 13 and self._board_text[0] == "wait":
                 self._board_text = ("bad", T("b_noprog", p=link.port))
                 self.statusBar().showMessage(self._board_text[1])
@@ -1995,12 +2616,50 @@ class MainWindow(QMainWindow):
             self._board_state()
         self._show_board()
 
+    def _may_install(self, port) -> bool:
+        return SET["auto_install"] and port not in self._installed and self._idle() and not self.board_hold
+
+    def auto_install(self, port, board) -> None:
+        """Write the code of the chosen case and signal to the board. Nothing has to be typed or pressed."""
+        case, signal = self.case, self._control()
+        self._installed.add(port)
+        guesses = self._ports.get(port, ())
+        self.disconnect_board()
+        self.board_hold = True
+
+        def work(progress):
+            kind = board or detect(port, guesses)
+            if kind is None or kind not in FIRMWARE_OF:
+                raise ValueError(T("d_find_no"))
+            install(port, kind, case, signal, progress)
+            return kind
+        self.job = Job(work)
+        self.job.port = port
+        self.job.start()
+        self._board_text = ("wait", T("auto_start", b=L(BOARDS.get(board or "other"))) if board else T("d_find_run"))
+        self._console_add("installing the code of the board")
+
+    def _poll_install(self) -> None:
+        job = self.job
+        if not job.done:
+            self._board_text = ("wait", T("s4_auto", p=int(100 * job.share)))
+            return
+        self.job, self.board_hold = None, False
+        if job.error:
+            self._board_text = ("bad", T("auto_fail", e=job.error))
+            self._ports[job.port] = self._ports.get(job.port, ())        # wait until it is plugged in again
+            self.statusBar().showMessage(self._board_text[1])
+            return
+        self._console_add("code installed and checked")
+        self._board_text = ("none", "")
+        self._ports.pop(job.port, None)                              # the next look connects it as a new board
+
     def _idle(self) -> bool:
         """No run that must not be interrupted, and no open window."""
         return (not self.running or self.cmb_src.currentIndex() == 2) and QApplication.activeModalWidget() is None
 
     def board_signal(self) -> str:
-        """Signal that the connected board sends: EEG, EMG, or "" without a board."""
+        """Signal that the connected board sends: EEG, EMG, BOTH, or "" without a board."""
         return "" if self.link is None or not self.link_ready else self.link.identity.get("signal", "EEG")
 
     def board_name(self) -> str:
@@ -2009,29 +2668,39 @@ class MainWindow(QMainWindow):
     def _board_ready(self) -> None:
         self.link_ready = True
         d = self.link.identity
+        kind = self.board_type(self.link.port)
+        old = bool(d) and d.get("version", "") < FW_VERSION and kind in FIRMWARE_OF
+        other_case = d.get("case") and self.stack.currentWidget() is self.gui_page and (d["case"] != self.case or d.get("signal") != self._control())
+        if (old or other_case) and self._may_install(self.link.port):          # the person chose something else: change the code by itself
+            self.auto_install(self.link.port, kind)
+            return
         if self.btn_estop.isChecked():
             self.link.send("estop")
         if not self._idle():                                         # a recording or the demo goes on, the board waits
             return
         if d.get("case"):
             self._go_gui(d["case"])
+            if not (self._control() == "EEG+EMG" and d.get("signal") == "EEG"):
+                self.cmb_ctl.setCurrentIndex(SOURCES.index(d.get("signal", "EEG")))
         else:
             self._go_gui(self.case)
-            if self._control() != "EEG+EMG":
-                self.link.send("signal " + self._control().lower())
-                d["signal"] = self._control()
-        if d.get("case") and not (self._control() == "EEG+EMG" and d.get("signal") == "EEG"):
-            self.cmb_ctl.setCurrentIndex(SOURCES.index(d.get("signal", "EEG")))
+            want = {"EEG+EMG": "BOTH"}.get(self._control(), self._control())
+            if d:
+                self.link.send("signal " + want.lower())
+                d["signal"] = want
         self.cmb_src.setCurrentIndex(2)
         self._start()
+        self._send_hand()
         self._console_add("board connected")
+        if self.chat is not None and self.chat.isVisible():
+            self.chat.say(T("as_connected", b=L(self.board_name())), ("stop", "faster", "stronger", "tune"))
 
     def _board_state(self) -> None:
         link = self.link
         test = link.identity.get("test")
-        self._board_text = ("test" if test else "good", T("b_ready", b=L(self.board_name()), p=link.port) + ("" if test is None else ":  " + (T("b_test") if test else T("b_sensor"))))
+        self._board_text = ("test" if test else "good", T("ok_line", b=ltr(f"{L(self.board_name())} ({link.port})")) + ("" if test is None else ":  " + (T("b_test") if test else T("b_sensor"))))
         st = link.status
-        if st and time.monotonic() - self._estop_t > 1.2:            # the E-STOP button of the board also stops the program
+        if st and not self._board_stopped and time.monotonic() - self._estop_t > 1.2:            # the E-STOP button of the board also stops the program
             pressed = st["mode"] == "E-STOP"
             if pressed and not self.btn_estop.isChecked():
                 self._estop_board = True
@@ -2047,7 +2716,7 @@ class MainWindow(QMainWindow):
             return
         text = text or T("b_none")
         col = {"none": "#64748b", "wait": "#2563eb", "good": "#15803d", "test": "#b45309", "bad": "#b91c1c"}[kind]
-        short = text if len(text) < 74 else text[:72] + "..."
+        short = text if len(text) < 92 else text[:90] + "..."
         if self.chip.text() != "\u25CF  " + short:
             self.chip.setText("\u25CF  " + short)
             self.chip.setToolTip(text)
@@ -2058,8 +2727,23 @@ class MainWindow(QMainWindow):
             self.welcome.board.setText(T("b_search") if kind == "none" else text)
             self.welcome.board.setStyleSheet(f"background:{col if kind != 'none' else TH()['panel']}; color:{'white' if kind != 'none' else TH()['muted']}; border-radius:9px; font-size:14px; font-weight:600; padding:6px;")
 
+    def _show_pill(self) -> None:
+        if self.job is not None:
+            state = ("#2563eb", T("pill_inst", p=int(100 * self.job.share)))
+        elif self.link is not None and self.link_ready:
+            state = ("#15803d", T("pill_on", b=self.board_name().replace("Arduino ", "").split(" / ")[0]))
+        elif self.link is not None and self._board_text[0] == "wait":
+            state = ("#2563eb", T("pill_wait"))
+        else:
+            state = ("#b91c1c", T("pill_off"))
+        if state != self._pill_state:
+            self._pill_state = state
+            self.pill.setText("\u25CF  " + state[1])
+            self.pill.setStyleSheet(f"QPushButton{{background:{state[0]}; color:white; border:none; border-radius:8px; padding:2px 14px; font-weight:700; font-size:13px;}}")
+
     def _update_board(self) -> None:
         """Page Boards."""
+        self._show_steps()
         link, (kind, text) = self.link, self._board_text
         while link is not None and link.messages:
             self.board_log.appendPlainText(link.messages.popleft())
@@ -2067,11 +2751,13 @@ class MainWindow(QMainWindow):
         col = {"none": "#64748b", "wait": "#2563eb", "good": "#15803d", "test": "#b45309", "bad": "#b91c1c"}[kind]
         lines = [text or T("b_none")]
         if st:
-            lines.append(f"{L(st['mode'])}      |      {st['battery']:.1f} V      |      {st['t']:.0f} s" if st["pos"] else T("b_noact"))
+            lines.append(f"{L(st['mode'])}      |      {ltr(format(st['battery'], '.1f') + ' V')}      |      {ltr(format(st['t'], '.0f') + ' s')}" if st["pos"] else T("b_noact"))
             if st["mode"] in ("E-STOP", "WATCHDOG", "SIGNAL-LOST", "SENSOR-FAULT"):
                 col = "#b91c1c"
         elif kind == "none":
             lines.append(T("b_search"))
+        if kind == "test" and col == "#b45309":                  # read correctly, only without a sensor
+            col = "#15803d"
         self.lbl_board.setText("\n".join(lines))
         self.lbl_board.setStyleSheet(f"background:{col}; color:white; font-weight:700; border-radius:8px; padding:6px;")
         names, pos = self.eng.params.actuators, st.get("pos", [])
@@ -2127,8 +2813,10 @@ class MainWindow(QMainWindow):
 
     def _store_run(self) -> None:
         """Add the run that just ended to the page "Runs"."""
+        if self._stored:                                         # already done by Stop
+            return
         h, seen = self.full, self._seen
-        self._seen = {}
+        self._seen_run, self._seen = seen, {}
         if len(h["t"]) < 3.0 / (2 * DT):
             return
         m = self._metrics()
@@ -2158,12 +2846,16 @@ class MainWindow(QMainWindow):
         self.canvas3.draw_idle()
 
     def _save_runs(self, path=None) -> None:
-        p = self._export_paths("csv", path)
-        if p is None or not self.runs:
+        if not self.runs:
             return
-        with open(p, "w", newline="", encoding="utf-8") as fh:
-            csv.writer(fh).writerows([self.RUN_COLS, *(r["row"] for r in self.runs)])
-        self.statusBar().showMessage(T("exported", p=p))
+        p = Path(path) if path is not None else self._free_name(export_folder() / time.strftime("Runs_%Y%m%d.csv"))
+        try:
+            with open(p, "w", newline="", encoding="utf-8") as fh:
+                csv.writer(fh).writerows([self.RUN_COLS, *(r["row"] for r in self.runs)])
+        except OSError as exc:
+            self._export_failed(p, exc)
+            return
+        self._export_done(p.parent, p) if path is None else self.statusBar().showMessage(T("exported", p=p))
 
     def _clear_runs(self) -> None:
         self.runs.clear()
@@ -2204,7 +2896,9 @@ class MainWindow(QMainWindow):
             self.sl_emg.setValue(0)
             self.chk_emg.setChecked(False)
         elif self.cmb_src.currentIndex() == 1:
-            self.running = True
+            if self.stopped:
+                self._reset()
+            self.running, self.paused = True, False
         self._match_board()
         self._adapt()
 
@@ -2213,7 +2907,8 @@ class MainWindow(QMainWindow):
         have, want = self.board_signal(), self._control()
         if self.cmb_src.currentIndex() != 2 or not have:
             return
-        if self.link.identity.get("case") == 0 and want != "EEG+EMG":    # program for every board: it sends what we ask for
+        if self.link.identity.get("case") == 0:                          # program for every board: it sends what we ask for
+            want = {"EEG+EMG": "BOTH"}.get(want, want)
             self.link.send("signal " + want.lower())
             self.link.identity["signal"] = want
         elif have != want and not (want == "EEG+EMG" and have == "EEG"):
@@ -2225,7 +2920,7 @@ class MainWindow(QMainWindow):
         """Show only what belongs to the chosen control signal and data source; the rest of the page becomes larger."""
         ctl, src = self._control(), self.cmb_src.currentIndex()
         eeg, emg = ctl != "EMG", ctl != "EEG"
-        live = src == 2 and self.board_signal() == "EMG"             # the board measures the muscle, no slider
+        live = src == 2 and self.board_signal() in ("EMG", "BOTH")   # the board measures the muscle, no slider
         self.lbl_emg.setVisible(emg)
         for w in (self.sl_emg, self.chk_emg):
             w.setVisible(emg and not live)
@@ -2369,20 +3064,48 @@ class MainWindow(QMainWindow):
         elif kind == "emg_off":
             self.chk_emg.setChecked(arg)
         elif kind == "stop":
-            self.man = None
-            self.demo = None
-
-    def _export_paths(self, kind: str, path):
-        out = OUT_BASE / "exports"
-        out.mkdir(parents=True, exist_ok=True)
-        if path is None:
-            path, _ = QFileDialog.getSaveFileName(self, T("export_grp"), str(out / f"{self._run_name()}.{kind}"), f"*.{kind}")
-            if not path:
-                return None
-        return Path(path)
+            self._stop()
 
     def _run_name(self) -> str:
-        return time.strftime(f"Case{self.case}_{self.eng.control}_%Y%m%d_%H%M%S")
+        """One folder for every run: device, signal, start time."""
+        self._run_stamp = self._run_stamp or time.strftime("%Y%m%d_%H%M%S")
+        return f"Case{self.case}_{self.eng.control}_{self._run_stamp}"
+
+    @staticmethod
+    def _free_name(p: Path) -> Path:
+        """An earlier export of the same run is kept: Run_Report.pdf, Run_Report_2.pdf, ..."""
+        n, q = 1, p
+        while q.exists():
+            n += 1
+            q = p.with_name(f"{p.stem}_{n}{p.suffix}")
+        return q
+
+    def _export_done(self, folder: Path, file=None) -> None:
+        """Shows where the files are; does not block the run."""
+        self.statusBar().showMessage(T("exported", p=file or folder))
+        box = QMessageBox(QMessageBox.Information, T("ex_title"), T("ex_done"), QMessageBox.NoButton, self)
+        moved = "" if folder.is_relative_to(OUT_BASE) else "\n\n" + T("ex_moved")
+        box.setInformativeText(str(folder) + (f"\n{Path(file).name}" if file else "") + moved)
+        box.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        if file is not None:
+            box.addButton(T("ex_open"), QMessageBox.ActionRole).clicked.connect(lambda: self._show_path(file))
+        box.addButton(T("open_folder"), QMessageBox.ActionRole).clicked.connect(lambda: self._show_path(folder))
+        box.addButton(T("d_close"), QMessageBox.RejectRole)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        box.setModal(False)
+        box.show()
+        self.export_box = box
+
+    def _export_failed(self, p: Path, error: OSError) -> None:
+        self.statusBar().showMessage(str(error))
+        box = QMessageBox(QMessageBox.Warning, T("export_grp"), T("ex_fail", p=p, e=error), QMessageBox.Ok, self)
+        box.setAttribute(Qt.WA_DeleteOnClose)
+        box.setModal(False)
+        box.show()
+
+    @staticmethod
+    def _show_path(p) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(p)))
 
     def _report_dialog(self, sections: bool):
         """Ask for the names and the notes, and for the sections of the PDF report. Returns the sections or None (cancelled)."""
@@ -2421,7 +3144,7 @@ class MainWindow(QMainWindow):
         src = self.cmb_src.currentIndex()
         d = HERE / CASES[self.case]["frames"]
         fr = sorted(d.glob("f*.png"))
-        cond = list(dict.fromkeys(c for _, c in self._seen if c != "normal")) or ["Normal, no fault"]
+        cond = list(dict.fromkeys(c for _, c in (self._seen_run if self._stored else self._seen) if c != "normal")) or ["Normal, no fault"]
         data = {k: np.asarray(h[k]) for k in ("t", "q", "ref", "F", "N", "P", "S", "V", "U")}
         now = time.localtime()
         source = TXT["en"][f"src{src}"] if src != 1 else {"EEG": "Manual states (no EEG)", "EMG": "Muscle slider (simulated EMG)"}.get(e.control, "Manual states and muscle slider (simulated)")
@@ -2431,39 +3154,48 @@ class MainWindow(QMainWindow):
                     logos=[base64.b64decode(LOGOS_B64[k]) for k in ("university_logo", "faculty_logo")], color=CASES[self.case]["color"], device=CASE_NAMES[self.case]["en"].split(" (")[0],
                     control=e.control, source=source, recording=what, version=f"Application {VERSION}", emg_real=self._emg_real,
                     gains=f"{pid.kp:.2f} V/mm, {pid.ki:.2f} V/(mm s), {pid.kd:.2f} V s/mm", fs=float(e.fs), mode=list(h["mode"]), state=list(h["state"]), eeg=np.asarray(self.eeg_full),
-                    emg_on=EmgController.ON, emg_off=EmgController.OFF, actuators=e.params.actuators, stroke=e.params.stroke, force_limit=e.params.N_limit, force_stall=e.params.F0,
+                    emg_on=e.sim.emg.ON, emg_off=e.sim.emg.OFF, actuators=e.params.actuators, stroke=e.params.stroke, force_limit=e.params.N_limit, force_stall=e.params.F0,
                     views=[fr[0], fr[self._frame_index(float(data["q"].max()))]] if fr else None, events=list(self.events), conditions=", ".join(cond), **SESSION)
         return data
 
-    def _export_one(self, kind: str, write, path) -> None:
-        """`write(path, data, sections)` makes the file. With `path` nothing is asked."""
+    def _export_one(self, kind: str, write, path) -> bool:
+        """`write(path, data, sections)` makes the file in the folder of the run. With `path` nothing is asked. Returns True when the file was written."""
         if len(self.full["t"]) < 3:
             self.statusBar().showMessage(T("no_run"))
-            return
+            return False
         opt = self._report_dialog(kind == "pdf") if path is None else {}
         if opt is None:
-            return
-        p = self._export_paths(kind, path)
-        if p is None:
-            return
+            return False
+        p = Path(path) if path is not None else self._free_name(export_folder() / self._run_name() / EXPORT_NAMES[kind])
         QApplication.setOverrideCursor(Qt.WaitCursor)
+        error = None
         try:
+            p.parent.mkdir(parents=True, exist_ok=True)
             write(p, self._run_data(), opt)
+        except OSError as exc:                                   # protected folder, full disk, file open in Excel
+            error = exc
         finally:
             QApplication.restoreOverrideCursor()
-        self.statusBar().showMessage(T("exported", p=p))
+        if error is not None:
+            self._export_failed(p, error)
+            return False
+        if path is None:
+            self._export_done(p.parent, p)
+        else:
+            self.statusBar().showMessage(T("exported", p=p))
+        return True
 
-    def _export_pdf(self, path=None) -> None:
-        self._export_one("pdf", build_report, path)
+    def _export_pdf(self, path=None) -> bool:
+        return self._export_one("pdf", build_report, path)
 
-    def _export_xlsx(self, path=None) -> None:
-        self._export_one("xlsx", lambda p, d, _: build_xlsx(p, d), path)
+    def _export_xlsx(self, path=None) -> bool:
+        return self._export_one("xlsx", lambda p, d, _: build_xlsx(p, d), path)
 
-    def _export_csv(self, path=None) -> None:
-        self._export_one("csv", lambda p, d, _: build_csv(p, d), path)
+    def _export_csv(self, path=None) -> bool:
+        return self._export_one("csv", lambda p, d, _: build_csv(p, d), path)
 
-    def _export_image(self, path=None) -> None:
-        self._export_one("png", lambda p, d, _: build_image(p, d), path)
+    def _export_image(self, path=None) -> bool:
+        return self._export_one("png", lambda p, d, _: build_image(p, d), path)
 
     def _export_all(self, folder=None) -> None:
         """One folder with the PDF report, the Excel file, the CSV and the image of the run."""
@@ -2472,18 +3204,13 @@ class MainWindow(QMainWindow):
             return
         if folder is None and self._report_dialog(False) is None:
             return
-        out = Path(folder or OUT_BASE / "exports" / self._run_name())
-        out.mkdir(parents=True, exist_ok=True)
-        for name, fn in (("Run_Report.pdf", self._export_pdf), ("Run_Report.xlsx", self._export_xlsx), ("Run_Data.csv", self._export_csv), ("Run_Report.png", self._export_image)):
-            fn(out / name)
-        self.statusBar().showMessage(T("exported", p=out))
-        if folder is None:
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
+        out = Path(folder) if folder else export_folder() / self._run_name()
+        done = [fn(out / name if folder else self._free_name(out / name)) for name, fn in zip(EXPORT_NAMES.values(), (self._export_pdf, self._export_xlsx, self._export_csv, self._export_image))]
+        if folder is None and all(done):
+            self._export_done(out)
 
     def _open_folder(self) -> None:
-        out = OUT_BASE / "exports"
-        out.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(out)))
+        self._show_path(export_folder())
 
     # ------------------------------------------------------------------ source handling
     def _refresh_recordings(self) -> None:
@@ -2505,7 +3232,9 @@ class MainWindow(QMainWindow):
 
     def _reset(self) -> None:
         self._store_run()
-        self.running = False
+        self.running = self.paused = self.stopped = self._stored = False
+        self._opening = 0.0
+        self._run_stamp = ""
         self.events.clear()
         self.eng.reset(37.0)
         self.eng.drive = self.chk_drive.isChecked()
@@ -2546,8 +3275,11 @@ class MainWindow(QMainWindow):
         else:
             self._reset()
             if not self.link_ready:
-                self.statusBar().showMessage(T("b_wait") if self.link is None else self._board_text[1])
+                if self.stack.currentWidget() is self.gui_page:
+                    self.tabs.setCurrentIndex(2)
+                self.statusBar().showMessage(T("no_board_start") if self.link is None else self._board_text[1])
                 return
+            self._hold_board(False)
             self.eeg_in.clear()
             self.emg_in.clear()
             self._t_emg = time.monotonic()
@@ -2555,20 +3287,61 @@ class MainWindow(QMainWindow):
             self.eeg = deque(maxlen=int(EEG_SHOW_S * self.eng.fs))
             d = self.link.identity
             self._board_label = f"{self.board_name()} on {self.link.port}" + ("" if not d else ", built-in test signal" if d["test"] else ", sensor")
-            self._emg_real = self.board_signal() == "EMG" and not d.get("test", True)
+            self._emg_real = self.board_signal() in ("EMG", "BOTH") and not d.get("test", True)
             self.statusBar().showMessage(T("b_live"))
             self._match_board()
             self._adapt()
         self.running = True
 
     def _pause(self) -> None:
-        self.running = not self.running
-        self.btn_pause.setText(T("pause") if self.running else T("resume"))
+        if self.running or self.paused:
+            self.running, self.paused = self.paused, self.running
+
+    def _hold_board(self, on: bool) -> None:
+        """Stop and Reset also open the hand of a connected board and keep its motors off until the next Start."""
+        if on == self._board_stopped or self.link is None or not self.link_ready:
+            return
+        self._board_stopped, self._estop_t = on, time.monotonic()
+        if on or not self.btn_estop.isChecked():
+            self.link.send("estop" if on else "run")
+
+    def _stop(self, text: str = "") -> None:
+        """Normal end of a run: it is stored, the plots stay, the hand opens."""
+        if not (self.running or self.paused):
+            return
+        self._store_run()
+        self._stored = self.stopped = True
+        self.running = self.paused = False
+        self.man = self.demo = None
+        if self._demo_stop:
+            self._demo_stop = False
+            self.btn_estop.setChecked(False)
+        self._hold_board(True)
+        self.sl_emg.setValue(0)
+        if self.eng.sim.emg_measured is not None:
+            self.eng.sim.emg_connected, self.eng.sim.emg_measured = True, (0.0, 0.0)
+        self.eng.pending.clear()
+        self._opening = 10.0
+        self._console_add("run stopped")
+        self.statusBar().showMessage(text or T("stopped"))
+
+    def _reset_click(self) -> None:
+        self._hold_board(True)
+        self._reset()
+
+    def _sync_run_buttons(self) -> None:
+        on = self.running or self.paused
+        self.btn_pause.setText(T("resume") if self.paused else T("pause"))
+        for b in (self.btn_pause, self.btn_stop, self.present.b_pause, self.present.b_stop):
+            b.setEnabled(on)
+        self.present.b_pause.setText(self.btn_pause.text())
 
     def _manual(self, state, lost: bool = False) -> None:
         if self.cmb_src.currentIndex() != 1:
             return
-        self.running = True
+        if self.stopped:
+            self._reset()
+        self.running, self.paused = True, False
         self.man = (state, lost)          # re-sent every second, like the real estimator (else the watchdog opens the hand)
         self._man_t = self.eng.t
         self.eng.manual(state, lost)
@@ -2596,6 +3369,8 @@ class MainWindow(QMainWindow):
                 d.popleft()
 
     def _tick(self) -> None:
+        self._tune_step()
+        self._show_pill()
         e = self.eng
         if self.running:
             speed = 1.0
@@ -2612,8 +3387,7 @@ class MainWindow(QMainWindow):
                     self.eeg.extend(chunk)
                     self.eeg_full.extend(chunk)
                 if self.rec_i >= self.rec.n and not e.sim.sup.estop:
-                    self.running = False
-                    self.statusBar().showMessage(T("rec_done"))
+                    self._stop(T("rec_done"))
             elif src == 1 and getattr(self, "man", None) and e.t - self._man_t >= 1.0:
                 self._man_t = e.t
                 e.manual(*self.man)
@@ -2623,9 +3397,11 @@ class MainWindow(QMainWindow):
                     e.feed(chunk)
                     self.eeg.extend(chunk)
                     self.eeg_full.extend(chunk)
-                if self.board_signal() == "EMG":
+                if self.board_signal() in ("EMG", "BOTH"):
                     if self.emg_in:
                         _, mv, u = self.emg_in[-1]
+                        if self.link.identity.get("case") == 0 and HAND["max_mv"] > HAND["rest_mv"] + 60 and not self.link.identity.get("test"):
+                            u = min(max((mv - HAND["rest_mv"]) / (HAND["max_mv"] - HAND["rest_mv"]), 0.0), 1.2)
                         self.emg_in.clear()
                         self._t_emg, e.sim.emg_connected, e.sim.emg_measured = time.monotonic(), True, (mv / 1000.0, u)
                         self.lbl_emg.setText(T("b_emg", v=f"{mv:.0f}"))
@@ -2637,7 +3413,14 @@ class MainWindow(QMainWindow):
                     self._sent = e.last
                     self.link.send(f"state {e.last.state}")
             self._demo_step()
-            e.advance(TICK_MS / 1000.0 * speed, self._log)
+            if self.running:
+                e.advance(TICK_MS / 1000.0 * speed, self._log)
+        elif self._opening > 0:                                  # after Stop: open the hand, not a part of the stored run
+            self._opening = self._opening - TICK_MS / 1000.0 if e.closing > 0.5 else 0.0
+            e.drive = True
+            if e.last is None or e.last.state != 0 or e.t - e.last.t >= 1.0:
+                e.manual(0)
+            e.advance(TICK_MS / 1000.0, lambda _: None)
         self._update_values()
         self.tick_n += 1
         pres = self.stack.currentWidget() is self.present
@@ -2690,7 +3473,10 @@ class MainWindow(QMainWindow):
         bad = (e.control != "EEG" and e.sim.emg_lost) or (e.control != "EMG" and qual not in ("ok", "-"))
         self.lbl_q.setText({"EEG": eeg_txt, "EMG": emg_txt}.get(e.control, f"EEG: {L(qual)}   |   {emg_txt}"))
         self.lbl_q.setStyleSheet(f"background:{'#dc2626' if bad else '#6b7280' if e.control == 'EEG' and qual == '-' else '#16a34a'}; color:white; font-weight:700; padding:4px; border-radius:4px;")
+        self._sync_run_buttons()
         cur = (name, e.mode, qual)
+        if self.stopped:                                         # the hand opens after the run: no events
+            self._prev = cur
         if cur != self._prev:
             if cur[0] != self._prev[0] and e.control != "EMG":
                 self._console_add(f"EEG state: {cur[0]}")
@@ -2740,10 +3526,10 @@ class MainWindow(QMainWindow):
 def _install_crash_logging() -> None:
     """Show Python errors in a dialog (instead of silently closing the program) and log them; also log native crashes."""
     import traceback, faulthandler
-    log = OUT_BASE / "error_log.txt"
+    log = DATA_DIR / "error_log.txt"
     try:
         log.parent.mkdir(parents=True, exist_ok=True)
-        faulthandler.enable(open(OUT_BASE / "crash_log.txt", "a"))
+        faulthandler.enable(open(DATA_DIR / "crash_log.txt", "a"))
     except Exception:
         pass
 
@@ -2782,7 +3568,12 @@ def self_test(app, w, out: Path) -> int:
             if w.eng.closing < 100:
                 raise RuntimeError("the hand did not reach the object")
             w.grab().save(str(out / f"case{case}.png"))
+            w._stop()
+            play(8)
+            if w.running or w.eng.closing > 5 or w.btn_estop.isChecked():
+                raise RuntimeError("Stop did not end the run and open the hand")
             w._export_all(out / f"case{case}")
+        lines.append(f"stop: run ended, hand open; exports go to {export_folder()}")
         w._toggle_present()
         play(1)
         w.grab().save(str(out / "presentation.png"))
@@ -2802,14 +3593,24 @@ def self_test(app, w, out: Path) -> int:
         import esptool
         import serial
         from eegbio.boards import FIRMWARE_DIR
-        files = [FIRMWARE_DIR / b / f"Case{c}_{q}.{'bin' if b == 'esp32' else 'hex'}" for b in ("esp32", "uno", "mega") for c in (1, 2) for q in ("EEG", "EMG")]
-        files += [sketch_of(b, c, q) for b in ("esp32", "uno", "other") for c in (1, 2) for q in ("EEG", "EMG")]
+        ext = lambda b: "bin" if b.startswith("esp") else "uf2" if b.startswith("pico") else "hex"      # noqa: E731
+        files = sorted({FIRMWARE_DIR / FIRMWARE_OF[b] / f"{program_of(b, c, q)}.{ext(b)}" for b in FIRMWARE_OF for c in (1, 2) for q in SOURCES})
+        files += [sketch_of(b, c, q) for b in BOARDS for c in (1, 2) for q in SOURCES]
         lost = [str(f) for f in files if not f.exists()]
         if lost:
             raise RuntimeError("board files not found: " + ", ".join(lost))
         esptool.loader.StubFlasher("esp32")          # data file of esptool, needed for the ESP32
         lines.append(f"boards: {len(files)} program files, esptool {esptool.__version__}, pyserial {serial.__version__}, connected now: {[p for p, _, _ in find_boards()]}")
         lines.append(f"results: {len(w.res)} of {len(FIGURES)} figures")
+        w.toggle_chat()
+        for said, want in (("open case 2", "case2"), ("زود السرعة", "faster"), ("what is the weather", "unknown")):
+            got = w.nabd.understand(said)[0]
+            if got != want:
+                raise RuntimeError(f"assistant: {said!r} -> {got}")
+        w.chat.ask("stop")
+        w.toggle_chat()
+        rest, hold = [160 + 8 * (i % 3) for i in range(250)], [1500 + 60 * (i % 5) for i in range(250)]
+        lines.append(f"assistant: {len(assistant.INTENTS)} topics; AI settings: {w.ai.settings(rest, hold)}")
         missing = [n for n in [f"case{c}/{f}" for c in (1, 2) for f in ("Run_Report.pdf", "Run_Report.xlsx", "Run_Data.csv", "Run_Report.png")] + ["presentation.png"] if not (out / n).is_file()]
         if missing:
             raise RuntimeError("files not written: " + ", ".join(missing))

@@ -25,6 +25,8 @@ def app():
 @pytest.fixture()
 def win(app, tmp_path, monkeypatch):
     monkeypatch.setattr(A, "OUT_BASE", tmp_path)
+    monkeypatch.setattr(A, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(A, "HAND", dict(A.HAND_DEFAULT))
     w = A.MainWindow()
     w.resize(1400, 850)
     w.show()
@@ -162,3 +164,82 @@ def test_language_and_theme(win, lang, theme):
         assert win.btn_estop.text() == A.TXT[lang]["estop_btn"]
     finally:
         A.SET.update(old)
+
+
+@pytest.mark.parametrize("case", [1, 2])
+def test_stop_ends_the_run_and_is_not_the_estop(win, case):
+    win._go_gui(case)
+    win._demo_start()
+    run(win, 5)
+    assert win.eng.closing > 90 and win.btn_stop.isEnabled()
+    n, t = len(win.runs), len(win.full["t"])
+    win.btn_stop.click()
+    run(win, 8)
+    assert win.eng.closing < 5 and not win.btn_estop.isChecked()             # the hand opened, without an emergency
+    assert len(win.runs) == n + 1 and len(win.full["t"]) == t                # stored once, nothing added after Stop
+    assert not win.btn_stop.isEnabled() and not win.btn_pause.isEnabled()
+    win._run_data()
+    win.btn_start.click()
+    run(win, 0.5)
+    assert win.running and len(win.runs) == n + 1 and win.eng.t < 1
+
+
+def test_pause_resume_reset(win):
+    win._demo_start()
+    run(win, 2)
+    win.btn_pause.click()
+    run(win, 1)
+    t = win.eng.t
+    assert win.btn_pause.text() == A.T("resume") and win.btn_stop.isEnabled()
+    win.btn_pause.click()
+    run(win, 1)
+    assert win.eng.t > t and win.btn_pause.text() == A.T("pause")
+    win.btn_reset.click()
+    run(win, 0.1)
+    assert win.eng.t == 0 and not win.running and not win.btn_pause.isEnabled()
+
+
+def test_estop_after_stop_adds_nothing_to_the_run(win):
+    win._demo_start()
+    run(win, 4)
+    win._stop()
+    t = len(win.full["t"])
+    win._set_estop(True)
+    run(win, .5)
+    assert win.eng.mode == "E-STOP" and len(win.full["t"]) == t
+
+
+def test_exports_go_to_the_folder_of_the_program(win, tmp_path, monkeypatch):
+    shown = []
+    monkeypatch.setattr(win, "_show_path", lambda p: shown.append(A.Path(p)))
+    monkeypatch.setattr(win, "_report_dialog", lambda sections: {})
+    win._demo_start()
+    run(win, 4)
+    for b in ("pdf", "xlsx", "csv", "png", "all", "folder"):
+        win.b_exp[b].click()
+    assert shown == [tmp_path / "Exports"]
+    (d,) = (tmp_path / "Exports").iterdir()
+    names = sorted(p.name for p in d.iterdir())
+    assert names == sorted(f"{a}{n}.{b}" for a, b in (("Run_Report", "pdf"), ("Run_Report", "xlsx"), ("Run_Data", "csv"), ("Run_Report", "png")) for n in ("", "_2"))
+
+
+def test_a_protected_folder_is_replaced_and_never_crashes(win, tmp_path, monkeypatch):
+    """Windows can answer "file not found" when a program may not write in Documents: the next folder is used."""
+    bad, real = tmp_path / "Documents", A.Path.mkdir
+
+    def mkdir(self, *a, **k):
+        if bad in (self, *self.parents):
+            raise FileNotFoundError(2, "The system cannot find the file specified", str(self))
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(A.Path, "mkdir", mkdir)
+    monkeypatch.setattr(A, "OUT_BASE", bad)
+    monkeypatch.setattr(A.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(win, "_report_dialog", lambda sections: {})
+    assert A.export_folder() == tmp_path / "home" / "EEG_Hand_System" / "Exports"
+    win._demo_start()
+    run(win, 2)
+    win.b_exp["all"].click()
+    assert len(list(A.export_folder().rglob("Run_*"))) == 4
+    assert A.T("ex_moved") in win.export_box.informativeText()
+    assert win._export_csv(bad / "x" / "a.csv") is False                     # a message, no exception

@@ -52,6 +52,8 @@ const float KP = 6.0f, KI = 1.5f, KD = 0.05f;             // PID [V/mm], [V/(mm 
 const float DEAD          = 0.06f;                    // dead band [mm]
 const float V_MAX         = 12.0f;                    // [V]
 const float WATCHDOG_S    = 2.5f;                     // no new data for this time -> open
+// set by the application (command "set"), in % of the values above: speed 30 to 115, force 20 to 100 (never above N_LIMIT)
+float speedK = 1.0f, forceK = 1.0f;
 const uint8_t FINGER_OF[5] = {0, 1, 1, 0, 2};          // actuator that moves index, middle, ring, little, thumb
 
 // ===================================================================== PINS
@@ -186,7 +188,7 @@ struct Controller {
       for (uint8_t i = 0; i < NA; i++) drive(i, tFault < 2.4f * STROKE[i] / V0 ? -0.5f * V_MAX : 0);
       return;
     }
-    float limit = N_LIMIT * max(c.level, 0.2f), peak = 0;
+    float limit = N_LIMIT * forceK * max(c.level, 0.2f), peak = 0;
     for (uint8_t i = 0; i < NA; i++) peak = max(peak, force[i]);
     limiting = c.grasp && peak / limit > (limiting ? 0.60f : 0.80f);
     for (uint8_t i = 0; i < NA; i++) {
@@ -197,7 +199,7 @@ struct Controller {
       bool t = force[i] > 0.1f;
       if (t && !touch[i]) ref[i] = min(ref[i], pos[i]);                     // contact brake
       touch[i] = t;
-      ref[i] += constrain(goal - ref[i], -V_REF[i] * DT, (t ? V_TOUCH[i] : V_REF[i]) * DT);
+      ref[i] += constrain(goal - ref[i], -V_REF[i] * speedK * DT, (t ? V_TOUCH[i] * min(speedK, 1.0f) : V_REF[i] * speedK) * DT);
       if (high) ref[i] = min(ref[i], pos[i]);
       // PID: derivative on the filtered measurement, integral only near the target and without saturation
       float e = ref[i] - pos[i];
@@ -212,8 +214,8 @@ struct Controller {
 #endif
 
 // ===================================================================== EMG: ENVELOPE -> CLOSE OR OPEN
-const float EMG_ON = 0.20f, EMG_OFF = 0.12f;          // thresholds of the normalised envelope
-const uint8_t EMG_HOLD = 25;                          // confirmation time in samples (0.25 s)
+float emgOn = 0.20f, emgOff = 0.12f;                  // thresholds of the normalised envelope; command "set emg"
+uint8_t emgHold = 25;                                 // confirmation time in samples (0.25 s)
 float emgEnvelope = 0, emgU = 0, emgLevel = 0, emgTime = 0;
 bool  emgGrasp = false, emgLost = false;
 
@@ -241,8 +243,8 @@ void signalSample() {                                 // every 10 ms
   emgLost = high >= 10;
   if (emgLost) { emgGrasp = false; count = 0; emgU = emgLevel = 0; return; }
   emgU = constrain((emgEnvelope - cal.emg_rest) / (cal.emg_mvc - cal.emg_rest), 0.0f, 1.2f);
-  count = (emgGrasp ? emgU < EMG_OFF : emgU > EMG_ON) ? count + 1 : 0;
-  if (count >= EMG_HOLD) { emgGrasp = !emgGrasp; count = 0; }
+  count = (emgGrasp ? emgU < emgOff : emgU > emgOn) ? count + 1 : 0;
+  if (count >= emgHold) { emgGrasp = !emgGrasp; count = 0; }
   emgLevel = emgGrasp ? constrain((emgU - 0.10f) / 0.70f, 0.2f, 1.0f) : 0;       // stronger contraction = stronger grip
 }
 
@@ -283,7 +285,7 @@ Command supervisor() {
 
 // ===================================================================== SERIAL COMMANDS
 void identity() {                                      // #ID,board,case,signal,version,source of the signal
-  Serial.print(F("#ID," BOARD ",1,EMG,2.0,"));
+  Serial.print(F("#ID," BOARD ",1,EMG,2.1,"));
   Serial.println(testSignal() ? F("TEST") : F("SENSOR"));
 }
 
@@ -292,6 +294,7 @@ void help() {
   Serial.println(F("# cal open | cal close | cal force <finger 1-5> <N> | jog <actuator> <V> <ms>"));
 #endif
   Serial.println(F("# state 0|1|2 (from the PC) | auto | estop | run | test on|off|auto | cal emg | id | help"));
+  Serial.println(F("# set speed <30-115 %> | set force <20-100 %> | set emg <on %> <off %> <ms> | set cal <rest mV> <max mV>"));
 }
 
 void save() {
@@ -310,6 +313,17 @@ void handle(char *line) {
   else if (is(w, "estop")) pcEstop = true;
   else if (is(w, "run"))   pcEstop = false;
   else if (is(w, "id"))    identity();
+  else if (is(w, "set") && is(a1, "speed") && a2) speedK = constrain(atoi(a2), 30, 115) / 100.0f;
+  else if (is(w, "set") && is(a1, "force") && a2) forceK = constrain(atoi(a2), 20, 100) / 100.0f;
+  else if (is(w, "set") && is(a1, "emg") && a2 && a3) {                             // on [%], off [%], confirmation time [ms]
+    char *a4 = strtok(NULL, " ");
+    int on = constrain(atoi(a2), 5, 60), off = constrain(atoi(a3), 2, 50);
+    if (off < on) { emgOn = on / 100.0f; emgOff = off / 100.0f; if (a4) emgHold = constrain(atoi(a4), 50, 600) / 10; }
+  }
+  else if (is(w, "set") && is(a1, "cal") && a2 && a3) {                             // EMG at rest and at maximum contraction [mV], measured by the application
+    float lo = atof(a2), hi = atof(a3);
+    if (hi > lo + 60) { cal.emg_rest = lo; cal.emg_mvc = hi; cal.has_emg = true; }
+  }
   else if (is(w, "test") && a1) { test = is(a1, "on") ? T_ON : is(a1, "off") ? T_OFF : T_AUTO; identity(); }
   else if (is(w, "cal") && is(a1, "emg")) { if (calibrateEmg()) save(); }
 #if MOTORS

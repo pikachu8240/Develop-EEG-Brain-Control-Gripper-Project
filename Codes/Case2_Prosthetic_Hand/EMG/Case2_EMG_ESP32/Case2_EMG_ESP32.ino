@@ -42,6 +42,8 @@ const float KP = 8.0f, KI = 2.0f, KD = 0.05f;             // PID [V/mm], [V/(mm 
 const float DEAD          = 0.03f;                    // dead band [mm]
 const float V_MAX         = 12.0f;                    // [V]
 const float WATCHDOG_S    = 2.5f;                     // no new data for this time -> open
+// set by the application (command "set"), in % of the values above: speed 30 to 115, force 20 to 100 (never above N_LIMIT)
+float speedK = 1.0f, forceK = 1.0f;
 const int   FINGER_OF[5]  = {0, 1, 2, 3, 4};          // actuator that moves index, middle, ring, little, thumb
 
 // ===================================================================== PINS
@@ -166,7 +168,7 @@ struct Controller {
       for (int i = 0; i < NA; i++) drive(i, tFault < 2.4f * STROKE[i] / V0 ? -0.5f * V_MAX : 0);
       return;
     }
-    float limit = N_LIMIT * max(c.level, 0.2f), peak = 0;
+    float limit = N_LIMIT * forceK * max(c.level, 0.2f), peak = 0;
     for (int i = 0; i < NA; i++) peak = max(peak, force[i]);
     limiting = c.grasp && peak / limit > (limiting ? 0.60f : 0.80f);
     for (int i = 0; i < NA; i++) {
@@ -177,7 +179,7 @@ struct Controller {
       bool t = force[i] > 0.1f;
       if (t && !touch[i]) ref[i] = min(ref[i], pos[i]);                     // contact brake
       touch[i] = t;
-      ref[i] += constrain(goal - ref[i], -V_REF[i] * DT, (t ? V_TOUCH[i] : V_REF[i]) * DT);
+      ref[i] += constrain(goal - ref[i], -V_REF[i] * speedK * DT, (t ? V_TOUCH[i] * min(speedK, 1.0f) : V_REF[i] * speedK) * DT);
       if (high) ref[i] = min(ref[i], pos[i]);
       // PID: derivative on the filtered measurement, integral only near the target and without saturation
       float e = ref[i] - pos[i];
@@ -191,7 +193,7 @@ struct Controller {
 } controller;
 
 // ===================================================================== EMG: ENVELOPE -> CLOSE OR OPEN
-const float EMG_ON = 0.20f, EMG_OFF = 0.12f, EMG_HOLD_S = 0.25f;     // thresholds of the normalised envelope, confirmation time
+float emgOn = 0.20f, emgOff = 0.12f, emgHold = 0.25f;     // thresholds of the normalised envelope, confirmation time [s]; command "set emg"
 float emgEnvelope = 0, emgU = 0, emgLevel = 0, emgTime = 0;
 bool  emgGrasp = false, emgLost = false;
 int   emgCount = 0;
@@ -220,9 +222,9 @@ void emgSample() {                                         // every 10 ms
   emgLost = high >= 10;
   if (emgLost) { emgGrasp = false; emgCount = 0; emgU = emgLevel = 0; return; }
   emgU = constrain((emgEnvelope - cal.emg_rest) / (cal.emg_mvc - cal.emg_rest), 0.0f, 1.2f);
-  bool change = emgGrasp ? emgU < EMG_OFF : emgU > EMG_ON;
+  bool change = emgGrasp ? emgU < emgOff : emgU > emgOn;
   emgCount = change ? emgCount + 1 : 0;
-  if (emgCount >= EMG_HOLD_S * 100) { emgGrasp = !emgGrasp; emgCount = 0; }
+  if (emgCount >= emgHold * 100) { emgGrasp = !emgGrasp; emgCount = 0; }
   emgLevel = emgGrasp ? constrain((emgU - 0.10f) / 0.70f, 0.2f, 1.0f) : 0;       // stronger contraction = stronger grip
 }
 
@@ -261,17 +263,18 @@ Command supervisor() {
 
 // ===================================================================== SERIAL COMMANDS
 void identity() {                                           // #ID,board,case,signal,version,source of the signal
-  Serial.printf("#ID,ESP32,2,EMG,2.0,%s\n", testSignal() ? "TEST" : "SENSOR");
+  Serial.printf("#ID,ESP32,2,EMG,2.1,%s\n", testSignal() ? "TEST" : "SENSOR");
 }
 
 void help() {
   Serial.println("# cal open | cal close | cal force <finger 1-5> <N> | cal emg | jog <actuator> <V> <ms>");
   Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | test on|off|auto | id | help");
+  Serial.println("# set speed <30-115 %> | set force <20-100 %> | set emg <on %> <off %> <ms> | set cal <rest mV> <maximum mV>");
 }
 
 void handle(String s) {
   s.trim();
-  float a = 0, b = 0;
+  float a = 0, b = 0, h = 0;
   int   i = 0, f = 0;
   if (s == "cal open" || s == "cal close") {
     bool open = s == "cal open";
@@ -300,7 +303,17 @@ void handle(String s) {
   } else if (sscanf(s.c_str(), "state %d", &i) == 1 && i >= 0 && i <= 2) {
     pcState = i; pcTime = now_s; pcOverride = true;
     return;
-  } else if (s == "auto")  { pcOverride = false; return; }
+  } else if (sscanf(s.c_str(), "set speed %d", &i) == 1) { speedK = constrain(i, 30, 115) / 100.0f; return; }
+  else if (sscanf(s.c_str(), "set force %d", &i) == 1) { forceK = constrain(i, 20, 100) / 100.0f; return; }
+  else if (sscanf(s.c_str(), "set emg %f %f %f", &a, &b, &h) == 3 && b < a) {       // on [%], off [%], confirmation time [ms]
+    emgOn = constrain(a, 5.0f, 60.0f) / 100; emgOff = constrain(b, 2.0f, 50.0f) / 100; emgHold = constrain(h, 50.0f, 600.0f) / 1000;
+    return;
+  }
+  else if (sscanf(s.c_str(), "set cal %f %f", &a, &b) == 2 && b > a + 60) {         // EMG at rest and at maximum contraction [mV], measured by the application
+    cal.emg_rest = a; cal.emg_mvc = b; cal.has_emg = true;
+    return;
+  }
+  else if (s == "auto")  { pcOverride = false; return; }
   else if (s == "estop") { pcEstop = true; return; }
   else if (s == "run")   { pcEstop = false; return; }
   else if (s == "id")    { identity(); return; }

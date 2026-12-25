@@ -19,23 +19,44 @@ from pathlib import Path
 
 FIRMWARE_DIR = Path(__file__).resolve().parents[1] / "firmware"
 BAUD = 115200
+VERSION = "2.1"                                                      # version of the board programs in the folder firmware
 BOARDS = {
     "esp32": "ESP32",
+    "esp32s3": "ESP32-S3",
+    "esp32s2": "ESP32-S2",
+    "esp32c3": "ESP32-C3",
+    "esp8266": "ESP8266 (NodeMCU, D1 mini)",
     "uno": "Arduino Uno",
     "nano": "Arduino Nano",
     "mega": "Arduino Mega 2560",
+    "leonardo": "Arduino Leonardo, Micro",
+    "pico": "Raspberry Pi Pico",
+    "pico2": "Raspberry Pi Pico 2",
     "other": "Other board",
 }
-ID_NAMES = {"ESP32": "ESP32", "ATMEGA328P": "Arduino Uno / Nano", "MEGA2560": "Arduino Mega 2560", "OTHER": "Other board"}
-FIRMWARE_OF = {"esp32": "esp32", "uno": "uno", "nano": "uno", "mega": "mega"}      # the Uno and the Nano have the same chip
-# USB chips of the boards. The CH340 and the FTDI chip are used on several boards: the first entry is only the first guess.
+ID_NAMES = {"ESP32": "ESP32", "ESP32S3": "ESP32-S3", "ESP32S2": "ESP32-S2", "ESP32C3": "ESP32-C3", "ESP8266": "ESP8266", "ATMEGA328P": "Arduino Uno / Nano", "MEGA2560": "Arduino Mega 2560",
+            "ATMEGA32U4": "Arduino Leonardo / Micro", "RP2040": "Raspberry Pi Pico", "RP2350": "Raspberry Pi Pico 2", "OTHER": "Other board"}
+KIND_OF_ID = {"ESP32": "esp32", "ESP32S3": "esp32s3", "ESP32S2": "esp32s2", "ESP32C3": "esp32c3", "ESP8266": "esp8266", "MEGA2560": "mega", "ATMEGA328P": "uno", "ATMEGA32U4": "leonardo",
+              "RP2040": "pico", "RP2350": "pico2"}
+FIRMWARE_OF = {k: "uno" if k == "nano" else k for k in BOARDS if k != "other"}      # the Uno and the Nano have the same chip
+CASE_BOARDS = ("esp32", "uno", "nano", "mega")                       # have a program with motor control for every case; the others only send the signals
+ESP_CHIPS = {"esp32": ("esp32", 0x1000), "esp32s2": ("esp32s2", 0x1000), "esp32s3": ("esp32s3", 0x0), "esp32c3": ("esp32c3", 0x0), "esp8266": ("esp8266", None)}     # name for esptool, address of the bootloader
+# USB chips of the boards. The CP2102, the CH340 and the FTDI chip are used on several boards: the first entry is only the first guess.
 USB_IDS = {
     (0x2341, 0x0043): ("uno",), (0x2341, 0x0001): ("uno",), (0x2341, 0x0243): ("uno",), (0x2A03, 0x0043): ("uno",),
     (0x2341, 0x0010): ("mega",), (0x2341, 0x0042): ("mega",), (0x2341, 0x0242): ("mega",), (0x2A03, 0x0042): ("mega",), (0x2A03, 0x0010): ("mega",),
-    (0x10C4, 0xEA60): ("esp32", "mega"), (0x1A86, 0x55D4): ("esp32",), (0x303A, 0x1001): ("other",),
-    (0x1A86, 0x7523): ("nano", "uno", "mega", "esp32"), (0x1A86, 0x5523): ("nano", "uno", "mega", "esp32"), (0x0403, 0x6001): ("nano", "mega", "esp32"),
+    (0x2341, 0x8036): ("leonardo",), (0x2341, 0x0036): ("leonardo",), (0x2A03, 0x8036): ("leonardo",), (0x2341, 0x8037): ("leonardo",), (0x2341, 0x0037): ("leonardo",),
+    (0x2A03, 0x8037): ("leonardo",), (0x1B4F, 0x9205): ("leonardo",), (0x1B4F, 0x9206): ("leonardo",),
+    (0x2E8A, 0x000A): ("pico",), (0x2E8A, 0xF00A): ("pico",), (0x2E8A, 0x0005): ("pico",), (0x2E8A, 0x000F): ("pico2",), (0x2E8A, 0xF00F): ("pico2",),
+    (0x10C4, 0xEA60): ("esp32", "esp8266", "mega"), (0x1A86, 0x55D4): ("esp32", "esp32s3"), (0x1A86, 0x55D3): ("esp32s3", "esp32"), (0x303A, 0x1001): ("esp32s3", "esp32c3"), (0x303A, 0x0002): ("esp32s2",),
+    (0x1A86, 0x7523): ("nano", "uno", "mega", "esp32", "esp8266"), (0x1A86, 0x5523): ("nano", "uno", "mega", "esp32", "esp8266"), (0x0403, 0x6001): ("nano", "mega", "esp32"),
 }
 OTHER_VENDORS = {0x2341, 0x2A03, 0x2E8A, 0x0483, 0x16C0, 0x239A, 0x303A, 0x1B4F}    # Arduino, Raspberry Pi, ST, Teensy, Adafruit, Espressif, SparkFun
+
+
+def program_of(board: str, case: int, signal: str) -> str:
+    """Name of the program in the folder firmware: with motors for one case, or the program that only sends the signals."""
+    return f"Case{case}_{signal}" if board in CASE_BOARDS and signal in ("EEG", "EMG") else "Any"
 
 
 class BoardError(Exception):
@@ -58,7 +79,28 @@ def find_boards() -> list:
         dev, _, kind = item.partition("=")
         if os.path.exists(dev):
             out.append((dev, dev, (kind,) if kind else ()))
+    return out + [(d, f"{BOARDS[kind]} (USB drive)", (kind,)) for d, kind in find_drives()]
+
+
+def find_drives() -> list:
+    """[(drive, board)]: a Raspberry Pi Pico that waits for a program shows itself as a USB drive with the file INFO_UF2.TXT."""
+    if os.name == "nt":
+        import ctypes
+        bits = ctypes.windll.kernel32.GetLogicalDrives()
+        drives = [f"{chr(65 + i)}:\\" for i in range(26) if bits >> i & 1]
+        drives = [d for d in drives if ctypes.windll.kernel32.GetDriveTypeW(d) == 2]          # 2 = removable
+    else:
+        drives = [str(d) for d in Path("/media").glob("*/*")] + list(filter(None, os.environ.get("EEG_EXTRA_DRIVE", "").split(",")))
+    out = []
+    for d in drives:
+        with contextlib.suppress(OSError):
+            info = (Path(d) / "INFO_UF2.TXT").read_text(errors="ignore")
+            out.append((d, "pico2" if "RP2350" in info else "pico"))
     return out
+
+
+def is_drive(port) -> bool:
+    return bool(port) and (Path(port) / "INFO_UF2.TXT").exists()
 
 
 # ----------------------------------------------------------------------------- read the board
@@ -103,7 +145,7 @@ class BoardLink(threading.Thread):
             self.emg.append((time.monotonic(), float(m.group(1)), float(m.group(2))))
         elif line.startswith("#ID,"):
             c = line.split(",")
-            if len(c) != 6 or c[3] not in ("EEG", "EMG") or not c[2].isdigit():
+            if len(c) != 6 or c[3] not in ("EEG", "EMG", "BOTH") or not c[2].isdigit():
                 return
             self.identity = {"board": c[1], "case": int(c[2]), "signal": c[3], "version": c[4], "test": c[5] == "TEST"}
         elif line.startswith("#S,"):
@@ -287,6 +329,96 @@ class _Stk500v2:
             self.cmd(b"\x11\x01\x01")
 
 
+class _Avr109:
+    """Bootloader of the Leonardo and the Micro (ATmega32U4)."""
+
+    PAGE, SIGNATURE = 128, b"\x1e\x95\x87"
+
+    def __init__(self, ser):
+        self.ser = ser
+
+    def cmd(self, body: bytes, n: int = 1, ok: bytes | None = None) -> bytes:
+        self.ser.write(body)
+        r = self.ser.read(n)
+        if len(r) != n or (ok is not None and r != ok):
+            raise BoardError("no answer from the bootloader")
+        return r
+
+    def connect(self) -> None:
+        self.ser.timeout = 1.0
+        self.cmd(b"S", 7, b"CATERIN")
+        self.cmd(b"P", ok=b"\r")
+
+    def signature(self) -> bytes:
+        return self.cmd(b"s", 3)[::-1]
+
+    def _address(self, a: int) -> None:
+        self.cmd(b"A" + (a // 2).to_bytes(2, "big"), ok=b"\r")
+
+    def write(self, a: int, page: bytes) -> None:
+        self._address(a)
+        self.cmd(b"B" + len(page).to_bytes(2, "big") + b"F" + page, ok=b"\r")
+
+    def read(self, a: int, n: int) -> bytes:
+        self._address(a)
+        return self.cmd(b"g" + n.to_bytes(2, "big") + b"F", n)
+
+    def leave(self) -> None:
+        with contextlib.suppress(BoardError):
+            self.cmd(b"L")
+            self.cmd(b"E")
+
+
+def touch_1200(port: str) -> None:
+    """Opening the port with 1200 baud asks a Leonardo, a Micro or a Pico to start its bootloader."""
+    import serial
+    with contextlib.suppress(OSError):
+        with serial.Serial(port, 1200) as ser:
+            ser.dtr = False
+
+
+def _install_leonardo(port: str, image: bytes, progress) -> None:
+    import serial
+    before = {p for p, _, _ in find_boards()}
+    touch_1200(port)
+    gone, end, boot = False, time.monotonic() + 10, None
+    while boot is None and time.monotonic() < end:                   # the bootloader comes back as a new port, or as the same one
+        time.sleep(0.15)
+        now = {p for p, _, _ in find_boards()}
+        gone = gone or port not in now
+        boot = next(iter(now - before), None) or (port if port in now and (gone or time.monotonic() > end - 7) else None)
+    if boot is None:
+        raise BoardError(f"the bootloader of the board did not appear. Press the RESET button twice and install again ({port})")
+    time.sleep(0.3)
+    with serial.Serial(boot, 57600, timeout=1.0) as ser:
+        b = _Avr109(ser)
+        b.connect()
+        if b.signature() != b.SIGNATURE:
+            raise BoardError("another chip")
+        _write_pages(b, image, progress)
+
+
+def _install_uf2(port: str, board: str, file: Path, progress) -> None:
+    """Raspberry Pi Pico: the program is copied to its USB drive, then the board starts by itself."""
+    drive = port if is_drive(port) else None
+    if drive is None:
+        touch_1200(port)
+        end = time.monotonic() + 8
+        while drive is None and time.monotonic() < end:
+            time.sleep(0.2)
+            drive = next((d for d, kind in find_drives() if kind == board), None)
+    if drive is None:
+        raise BoardError("the Pico did not open its USB drive. Hold the BOOTSEL button, plug in the cable, then install again")
+    data = file.read_bytes()
+    with open(Path(drive) / file.name, "wb") as f:
+        for i in range(0, len(data), 16384):
+            f.write(data[i:i + 16384])
+            progress(min(1.0, (i + 16384) / len(data)))
+        with contextlib.suppress(OSError):                           # the board restarts as soon as the last block has arrived
+            f.flush()
+            os.fsync(f.fileno())
+
+
 AVR_LOADERS = {"uno": ((_Stk500v1, 115200),), "nano": ((_Stk500v1, 115200), (_Stk500v1, 57600)), "mega": ((_Stk500v2, 115200),)}
 
 
@@ -310,15 +442,19 @@ def _bootloader(port: str, board: str):
 
 def _install_avr(port: str, board: str, image: bytes, progress) -> None:
     with _bootloader(port, board) as b:
-        pages = [(a, image[a:a + b.PAGE].ljust(b.PAGE, b"\xff")) for a in range(0, len(image), b.PAGE)]
-        for i, (a, page) in enumerate(pages):
-            b.write(a, page)
-            progress(0.7 * (i + 1) / len(pages))
-        for i, (a, page) in enumerate(pages):
-            if b.read(a, b.PAGE) != page:
-                raise BoardError("the program on the board is not the same as the file. Install it again")
-            progress(0.7 + 0.3 * (i + 1) / len(pages))
-        b.leave()
+        _write_pages(b, image, progress)
+
+
+def _write_pages(b, image: bytes, progress) -> None:
+    pages = [(a, image[a:a + b.PAGE].ljust(b.PAGE, b"\xff")) for a in range(0, len(image), b.PAGE)]
+    for i, (a, page) in enumerate(pages):
+        b.write(a, page)
+        progress(0.7 * (i + 1) / len(pages))
+    for i, (a, page) in enumerate(pages):
+        if b.read(a, b.PAGE) != page:
+            raise BoardError("the program on the board is not the same as the file. Install it again")
+        progress(0.7 + 0.3 * (i + 1) / len(pages))
+    b.leave()
 
 
 # ----------------------------------------------------------------------------- install the program: ESP32
@@ -344,33 +480,45 @@ class _Output:
         return False
 
 
-def _esptool(port: str, args: list, progress, baud: int = 460800, before: str = "default_reset") -> str:
+def _esptool(port: str, args: list, progress, baud: int = 460800, before: str = "default_reset", chip: str = "esp32") -> str:
     import esptool
     out = _Output(progress)
     try:
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            esptool.main(["--chip", "esp32", "--port", port, "--baud", str(baud), "--before", before, "--after", "hard_reset", *args])
+            esptool.main(["--chip", chip, "--port", port, "--baud", str(baud), "--before", before, "--after", "hard_reset", *args])
     except (Exception, SystemExit) as exc:  # noqa: BLE001
         raise BoardError(f"{exc}" if str(exc) not in ("", "1", "2") else out.text[-300:]) from exc
     return out.text
 
 
-def _install_esp32(port: str, name: str, progress, before: str = "default_reset") -> None:
-    d = FIRMWARE_DIR / "esp32"
-    args = ["write_flash", "--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "keep",
-            "0x1000", str(d / "bootloader.bin"), "0x8000", str(d / "partitions.bin"), "0xe000", str(d / "boot_app0.bin"), "0x10000", str(d / f"{name}.bin")]
+def _install_esp32(port: str, name: str, progress, before: str = "default_reset", board: str = "esp32") -> None:
+    d, (chip, boot) = FIRMWARE_DIR / board, ESP_CHIPS[board]
+    files = [("0x0", f"{name}.bin")] if boot is None else [(hex(boot), "bootloader.bin"), ("0x8000", "partitions.bin"), ("0xe000", "boot_app0.bin"), ("0x10000", f"{name}.bin")]
+    args = ["write_flash", "--flash_mode", "dio", "--flash_freq", "40m", "--flash_size", "keep" if boot is not None else "detect", *(q for a, f in files for q in (a, str(d / f)))]
     try:
-        _esptool(port, args, progress, before=before)
+        _esptool(port, args, progress, before=before, chip=chip)
     except BoardError as first:                                      # some cables and USB chips do not work at the high speed
         try:
-            _esptool(port, args, progress, BAUD, before)
+            _esptool(port, args, progress, BAUD, before, chip)
         except BoardError:
-            raise BoardError(f"no ESP32 answered on {port}: {first}. Hold the BOOT button of the board while the installation starts") from first
+            raise BoardError(f"no {BOARDS[board]} answered on {port}: {first}. Hold the BOOT button of the board while the installation starts") from first
 
 
 # ----------------------------------------------------------------------------- for the application
+def _esp_chip(port: str) -> str | None:
+    """Family of an Espressif chip, asked from its bootloader."""
+    with contextlib.suppress(BoardError, OSError):
+        m = re.search(r"Chip is (ESP[\w-]+)", _esptool(port, ["chip_id"], lambda x: None, BAUD, chip="auto"))
+        name = m[1].upper() if m else ""
+        return next((k for k in ("esp32s3", "esp32s2", "esp32c3", "esp8266") if name.replace("-", "").startswith(k.upper())), "esp32" if name.startswith(("ESP32-D", "ESP32-U", "ESP32-P", "ESP32-S0")) or name == "ESP32" else None)
+    return None
+
+
 def detect(port: str, guesses=()) -> str | None:
     """Ask the bootloaders which board this is. The program on the board restarts, it is not changed."""
+    if len(guesses) == 1 and guesses[0] in ("pico", "pico2", "leonardo"):
+        return guesses[0]
+    tried = False
     for board in dict.fromkeys((*guesses, "nano", "mega", "esp32")):
         with contextlib.suppress(BoardError, OSError):
             if board in AVR_LOADERS:
@@ -378,9 +526,11 @@ def detect(port: str, guesses=()) -> str | None:
                     old = board == "nano" and b.ser.baudrate == 57600
                     b.leave()
                 return "nano" if old else "uno" if board == "nano" and "uno" in guesses else board
-            if board == "esp32":
-                _esptool(port, ["chip_id"], lambda x: None, BAUD)
-                return board
+            if board in ESP_CHIPS and not tried:
+                tried = True
+                found = _esp_chip(port)
+                if found:
+                    return found
     return None
 
 
@@ -388,11 +538,15 @@ def install(port: str, board: str, case: int, signal: str, progress=lambda x: No
     """Write the program of (case, signal) to the board and check it. Raises BoardError with a text for the user."""
     if board not in FIRMWARE_OF:
         raise BoardError("this board gets its program from the Arduino IDE: open Codes/Other_Boards/Any_Board_Signals")
-    name = f"Case{case}_{signal}"
+    name, folder = program_of(board, case, signal), FIRMWARE_DIR / FIRMWARE_OF[board]
     try:
-        if board == "esp32":
-            _install_esp32(port, name, progress)
+        if board in ESP_CHIPS:
+            _install_esp32(port, name, progress, board=board)
+        elif board in ("pico", "pico2"):
+            _install_uf2(port, board, folder / f"{name}.uf2", progress)
+        elif board == "leonardo":
+            _install_leonardo(port, read_hex(folder / f"{name}.hex"), progress)
         else:
-            _install_avr(port, board, read_hex(FIRMWARE_DIR / FIRMWARE_OF[board] / f"{name}.hex"), progress)
+            _install_avr(port, board, read_hex(folder / f"{name}.hex"), progress)
     except OSError as exc:                                           # serial.SerialException is an OSError
         raise BoardError(str(exc)) from exc

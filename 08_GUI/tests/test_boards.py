@@ -20,11 +20,11 @@ from test_gui import app, win  # noqa: E402,F401
 class FakeBoard(threading.Thread):
     """Answers "id" and streams EEG (250/s) or EMG (50/s) and the status."""
 
-    def __init__(self, name, case, signal, actuators, source="TEST", silent=False):
+    def __init__(self, name, case, signal, actuators, source="TEST", silent=False, version="2.1"):
         super().__init__(daemon=True)
         self.fd, slave = pty.openpty()
         self.port = os.ttyname(slave)
-        self.id, self.signal, self.n, self.silent = f"#ID,{name},{case},{signal},2.0,{source}\r\n", signal, actuators, silent
+        self.id, self.signal, self.n, self.silent = f"#ID,{name},{case},{signal},{version},{source}\r\n", signal, actuators, silent
         self.u, self.mode, self.seen, self.go = 0.0, "OPEN", [], True
         self.start()
 
@@ -160,6 +160,7 @@ def test_a_running_demo_is_not_interrupted(win, plug):               # noqa: F81
 
 
 def test_board_without_the_program_opens_the_installer(win, plug, monkeypatch):    # noqa: F811
+    monkeypatch.setitem(A.SET, "auto_install", False)
     plug("nano", "?", 1, "EEG", 3, silent=True)
     spin(win, 1, lambda: win.link is not None)
     win._link_t -= 14
@@ -190,12 +191,86 @@ def test_installer_window(win, plug, monkeypatch, tmp_path):         # noqa: F81
 
 
 def test_every_program_file_is_there():
-    for board in ("esp32", "uno", "mega"):
+    for board in boards.FIRMWARE_OF:
         for case in (1, 2):
-            for q in ("EEG", "EMG"):
-                f = boards.FIRMWARE_DIR / board / f"Case{case}_{q}.{'bin' if board == 'esp32' else 'hex'}"
-                data = f.read_bytes() if board == "esp32" else boards.read_hex(f)
-                assert len(data) > 5000
+            for q in ("EEG", "EMG", "EEG+EMG"):
+                ext = "bin" if board.startswith("esp") else "uf2" if board.startswith("pico") else "hex"
+                f = boards.FIRMWARE_DIR / boards.FIRMWARE_OF[board] / f"{boards.program_of(board, case, q)}.{ext}"
+                data = boards.read_hex(f) if ext == "hex" else f.read_bytes()
+                assert len(data) > 3000, f
                 assert (A.sketch_of(board, case, q) / (A.sketch_of(board, case, q).name + ".ino")).is_file()
-                if board == "uno":
+                if board in ("uno", "nano"):
                     assert len(data) <= 32256
+
+
+def test_stop_opens_the_board_and_start_releases_it(win, plug):      # noqa: F811
+    b = plug("esp32", "ESP32", 1, "EEG", 3)
+    assert spin(win, 6, lambda: win.running)
+    win._stop()
+    assert spin(win, 6, lambda: "estop" in b.seen)
+    assert spin(win, 6, lambda: win.link.status.get("mode") == "E-STOP")
+    win._scan()
+    assert not win.btn_estop.isChecked() and not win.running         # a normal stop, no emergency on the screen
+    win._start()
+    assert spin(win, 6, lambda: "run" in b.seen)
+    assert win.running
+
+
+def test_steps_of_the_page(win, plug):                               # noqa: F811
+    win._go_gui(1)
+    win.cmb_src.setCurrentIndex(2)
+    win._start()
+    assert win.tabs.currentIndex() == 2                              # Start without a board shows what to do
+    win._update_board()
+    assert [n.text() for n in win.step_no] == ["\u2713", "\u2713", "3", "4", "5"]
+    plug("esp32", "ESP32", 1, "EEG", 3)
+    assert spin(win, 6, lambda: win.running)
+    win._update_board()
+    assert [n.text() for n in win.step_no] == ["\u2713"] * 5
+    assert "GPIO 21" in win.lbl_needs.text() and "Case1_EEG_ESP32" in win.lbl_needs.text()
+
+
+@pytest.mark.parametrize("lang", ["en", "ar"])
+def test_needs_of_every_board(lang, monkeypatch):
+    monkeypatch.setitem(A.SET, "lang", lang)
+    for kind in boards.BOARDS:
+        for case in (1, 2):
+            for sig in ("EEG", "EMG"):
+                assert A.sketch_of(kind, case, sig).name in A.needs_text(kind, case, sig)
+
+
+def test_a_new_board_gets_its_code_by_itself(win, plug, monkeypatch):     # noqa: F811
+    done = []
+    monkeypatch.setattr(A, "install", lambda *a: (a[-1](1.0), done.append(a[1:4])))
+    monkeypatch.setattr(A, "detect", lambda port, guesses=(): "esp32")
+    win._go_gui(2)
+    win.cmb_ctl.setCurrentIndex(A.SOURCES.index("EMG"))
+    win.running = False
+    b = plug("esp32", "ESP32", 2, "EMG", 5, silent=True)
+    assert spin(win, 5, lambda: win.link is not None)
+    win._link_t -= 7
+    assert spin(win, 5, lambda: done)
+    assert done == [("esp32", 2, "EMG")]
+    b.silent = False                                                 # the board starts its new program
+    assert spin(win, 8, lambda: win.running and win.link_ready)
+    spin(win, .2)
+    assert "ESP32" in win.pill.text() and "#15803d" in win.pill.styleSheet()
+    assert len(done) == 1                                            # once per plug
+    b.unplug()
+    win.watch.found = []
+    assert spin(win, 4, lambda: "#b91c1c" in win.pill.styleSheet())
+
+
+def test_an_old_program_is_replaced(win, plug, monkeypatch):         # noqa: F811
+    done = []
+    monkeypatch.setattr(A, "install", lambda *a: done.append(a[1:4]))
+    plug("mega", "MEGA2560", 1, "EEG", 3, version="2.0")
+    assert spin(win, 6, lambda: done)
+    assert done == [("mega", 1, "EEG")]
+
+
+def test_settings_reach_the_board(win, plug):                        # noqa: F811
+    b = plug("esp32", "ESP32", 1, "EEG", 3)
+    assert spin(win, 6, lambda: win.running)
+    win.set_hand(speed=60, force=50)
+    assert spin(win, 2, lambda: "set force 50" in b.seen and "set speed 60" in b.seen)

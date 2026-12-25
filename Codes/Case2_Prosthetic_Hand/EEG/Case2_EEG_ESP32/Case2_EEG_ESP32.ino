@@ -44,6 +44,8 @@ const float KP = 8.0f, KI = 2.0f, KD = 0.05f;             // PID [V/mm], [V/(mm 
 const float DEAD          = 0.03f;                    // dead band [mm]
 const float V_MAX         = 12.0f;                    // [V]
 const float WATCHDOG_S    = 2.5f;                     // no new data for this time -> open
+// set by the application (command "set"), in % of the values above: speed 30 to 115, force 20 to 100 (never above N_LIMIT)
+float speedK = 1.0f, forceK = 1.0f;
 const int   FINGER_OF[5]  = {0, 1, 2, 3, 4};          // actuator that moves index, middle, ring, little, thumb
 
 // ===================================================================== PINS
@@ -168,7 +170,7 @@ struct Controller {
       for (int i = 0; i < NA; i++) drive(i, tFault < 2.4f * STROKE[i] / V0 ? -0.5f * V_MAX : 0);
       return;
     }
-    float limit = N_LIMIT * max(c.level, 0.2f), peak = 0;
+    float limit = N_LIMIT * forceK * max(c.level, 0.2f), peak = 0;
     for (int i = 0; i < NA; i++) peak = max(peak, force[i]);
     limiting = c.grasp && peak / limit > (limiting ? 0.60f : 0.80f);
     for (int i = 0; i < NA; i++) {
@@ -179,7 +181,7 @@ struct Controller {
       bool t = force[i] > 0.1f;
       if (t && !touch[i]) ref[i] = min(ref[i], pos[i]);                     // contact brake
       touch[i] = t;
-      ref[i] += constrain(goal - ref[i], -V_REF[i] * DT, (t ? V_TOUCH[i] : V_REF[i]) * DT);
+      ref[i] += constrain(goal - ref[i], -V_REF[i] * speedK * DT, (t ? V_TOUCH[i] * min(speedK, 1.0f) : V_REF[i] * speedK) * DT);
       if (high) ref[i] = min(ref[i], pos[i]);
       // PID: derivative on the filtered measurement, integral only near the target and without saturation
       float e = ref[i] - pos[i];
@@ -378,12 +380,13 @@ Command supervisor() {
 
 // ===================================================================== SERIAL COMMANDS
 void identity() {                                           // #ID,board,case,signal,version,source of the signal
-  Serial.printf("#ID,ESP32,2,EEG,2.0,%s\n", testSignal() ? "TEST" : "SENSOR");
+  Serial.printf("#ID,ESP32,2,EEG,2.1,%s\n", testSignal() ? "TEST" : "SENSOR");
 }
 
 void help() {
   Serial.println("# cal open | cal close | cal force <finger 1-5> <N> | jog <actuator> <V> <ms>");
   Serial.println("# state 0|1|2 (command from the PC) | auto | estop | run | thumb <deg> | test on|off|auto | id | help");
+  Serial.println("# set speed <30-115 %> | set force <20-100 %>");
 }
 
 void handle(String s) {
@@ -415,7 +418,9 @@ void handle(String s) {
   } else if (sscanf(s.c_str(), "state %d", &i) == 1 && i >= 0 && i <= 2) {
     pcState = i; pcTime = now_s; pcOverride = true;
     return;
-  } else if (s == "auto")  { pcOverride = false; return; }
+  } else if (sscanf(s.c_str(), "set speed %d", &i) == 1) { speedK = constrain(i, 30, 115) / 100.0f; return; }
+  else if (sscanf(s.c_str(), "set force %d", &i) == 1) { forceK = constrain(i, 20, 100) / 100.0f; return; }
+  else if (s == "auto")  { pcOverride = false; return; }
   else if (s == "estop") { pcEstop = true; return; }
   else if (s == "run")   { pcEstop = false; return; }
   else if (s == "id")    { identity(); return; }

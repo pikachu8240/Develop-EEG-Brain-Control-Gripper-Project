@@ -54,6 +54,8 @@ const float KP = 6.0f, KI = 1.5f, KD = 0.05f;             // PID [V/mm], [V/(mm 
 const float DEAD          = 0.06f;                    // dead band [mm]
 const float V_MAX         = 12.0f;                    // [V]
 const float WATCHDOG_S    = 2.5f;                     // no new data for this time -> open
+// set by the application (command "set"), in % of the values above: speed 30 to 115, force 20 to 100 (never above N_LIMIT)
+float speedK = 1.0f, forceK = 1.0f;
 const uint8_t FINGER_OF[5] = {0, 1, 1, 0, 2};          // actuator that moves index, middle, ring, little, thumb
 
 // ===================================================================== PINS
@@ -188,7 +190,7 @@ struct Controller {
       for (uint8_t i = 0; i < NA; i++) drive(i, tFault < 2.4f * STROKE[i] / V0 ? -0.5f * V_MAX : 0);
       return;
     }
-    float limit = N_LIMIT * max(c.level, 0.2f), peak = 0;
+    float limit = N_LIMIT * forceK * max(c.level, 0.2f), peak = 0;
     for (uint8_t i = 0; i < NA; i++) peak = max(peak, force[i]);
     limiting = c.grasp && peak / limit > (limiting ? 0.60f : 0.80f);
     for (uint8_t i = 0; i < NA; i++) {
@@ -199,7 +201,7 @@ struct Controller {
       bool t = force[i] > 0.1f;
       if (t && !touch[i]) ref[i] = min(ref[i], pos[i]);                     // contact brake
       touch[i] = t;
-      ref[i] += constrain(goal - ref[i], -V_REF[i] * DT, (t ? V_TOUCH[i] : V_REF[i]) * DT);
+      ref[i] += constrain(goal - ref[i], -V_REF[i] * speedK * DT, (t ? V_TOUCH[i] * min(speedK, 1.0f) : V_REF[i] * speedK) * DT);
       if (high) ref[i] = min(ref[i], pos[i]);
       // PID: derivative on the filtered measurement, integral only near the target and without saturation
       float e = ref[i] - pos[i];
@@ -280,7 +282,7 @@ Command supervisor() {                                // the state comes from th
 
 // ===================================================================== SERIAL COMMANDS
 void identity() {                                      // #ID,board,case,signal,version,source of the signal
-  Serial.print(F("#ID," BOARD ",1,EEG,2.0,"));
+  Serial.print(F("#ID," BOARD ",1,EEG,2.1,"));
   Serial.println(testSignal() ? F("TEST") : F("SENSOR"));
 }
 
@@ -289,6 +291,7 @@ void help() {
   Serial.println(F("# cal open | cal close | cal force <finger 1-5> <N> | jog <actuator> <V> <ms>"));
 #endif
   Serial.println(F("# state 0|1|2 (from the PC) | auto | estop | run | test on|off|auto | id | help"));
+  Serial.println(F("# set speed <30-115 %> | set force <20-100 %>"));
 }
 
 void save() {
@@ -307,6 +310,8 @@ void handle(char *line) {
   else if (is(w, "estop")) pcEstop = true;
   else if (is(w, "run"))   pcEstop = false;
   else if (is(w, "id"))    identity();
+  else if (is(w, "set") && is(a1, "speed") && a2) speedK = constrain(atoi(a2), 30, 115) / 100.0f;
+  else if (is(w, "set") && is(a1, "force") && a2) forceK = constrain(atoi(a2), 20, 100) / 100.0f;
   else if (is(w, "test") && a1) { test = is(a1, "on") ? T_ON : is(a1, "off") ? T_OFF : T_AUTO; identity(); }
 #if MOTORS
   else if (is(w, "cal") && (is(a1, "open") || is(a1, "close"))) {

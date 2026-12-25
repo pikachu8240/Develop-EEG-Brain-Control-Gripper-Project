@@ -1,14 +1,17 @@
 /*
   Any_Board_Signals.ino
 
-  For boards that have no sketch of their own: Arduino Leonardo, Micro, Uno R4, Nano Every, Raspberry Pi Pico, STM32,
-  ESP8266, ESP32-S3, ESP32-C3, Teensy and others with an Arduino core.
-  It sends the EEG and EMG signals to the application, which then simulates Case 1 or Case 2. It does not drive motors.
+  One program for every board: ESP32, ESP32-S2, S3, C3, ESP8266, Raspberry Pi Pico and Pico 2, Arduino Uno, Nano, Mega,
+  Leonardo, Micro, and every other board with an Arduino core (Uno R4, Nano Every, STM32, Teensy ...).
+  It reads the EEG, the EMG or both and sends them to the application, which decides and moves the simulated hand of
+  Case 1 or Case 2. It does not drive motors.
 
-  Wiring:     EMG envelope (MyoWare 2.0) on A0, amplified EEG on A1. Without sensors the test signal is used
-  Serial:     115200 baud. The application asks for the identity and chooses the signal with  signal eeg  or  signal emg
+  Wiring:     EMG envelope (MyoWare 2.0) on A0, amplified EEG on A1. Without sensors the test signal is used.
+              ESP32: EMG on GPIO 35, EEG on GPIO 34. ESP8266: one analog input, one sensor at a time, 0 to 3.3 V on A0 of the module
+  Serial:     115200 baud. The application asks for the identity and chooses with  signal eeg | emg | both  and  test on | off
 
-  Status: compiled for the Leonardo, Uno and ESP32 and tested in two simulators. Not tested on a real board yet.
+  The application installs this program by itself. The Arduino IDE is only needed for boards that are not in its list.
+  Status: compiled for 11 boards, tested in simulators (Documentation_MD/BOARDS_GUIDE.md). Not tested on a real board yet.
 */
 #include <Arduino.h>
 #include <math.h>
@@ -23,8 +26,12 @@ const float ADC_MAX = 4095.0f;
 #else
 const float ADC_MAX = 1023.0f;                       // 10 bits: the default of analogRead() on the other cores
 #endif
-#if defined(ESP32) && !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(CONFIG_IDF_TARGET_ESP32C3)
+#if defined(CONFIG_IDF_TARGET_ESP32)
 const int PIN_EMG = 35, PIN_EEG = 34;
+#elif defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3)
+const int PIN_EMG = 1, PIN_EEG = 2;
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+const int PIN_EMG = 0, PIN_EEG = 1;
 #elif defined(ESP8266)
 const int PIN_EMG = A0, PIN_EEG = A0;                // one analog input: connect one sensor at a time
 #else
@@ -32,7 +39,43 @@ const int PIN_EMG = A0, PIN_EEG = A1;
 #endif
 const float EMG_REST = 160.0f, EMG_MVC = 1900.0f;    // [mV], change them to your own values (rest and maximum contraction)
 
-bool sendEmg = false, testSignal = true;             // "test off" switches to the sensors
+#if defined(CONFIG_IDF_TARGET_ESP32)
+#define BOARD "ESP32"
+#elif defined(CONFIG_IDF_TARGET_ESP32S2)
+#define BOARD "ESP32S2"
+#elif defined(CONFIG_IDF_TARGET_ESP32S3)
+#define BOARD "ESP32S3"
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+#define BOARD "ESP32C3"
+#elif defined(ESP8266)
+#define BOARD "ESP8266"
+#elif defined(PICO_RP2350)
+#define BOARD "RP2350"
+#elif defined(ARDUINO_ARCH_RP2040)
+#define BOARD "RP2040"
+#elif defined(__AVR_ATmega32U4__)
+#define BOARD "ATMEGA32U4"
+#elif defined(__AVR_ATmega2560__)
+#define BOARD "MEGA2560"
+#elif defined(__AVR_ATmega328P__)
+#define BOARD "ATMEGA328P"
+#else
+#define BOARD "OTHER"
+#endif
+
+#if ARDUINO_USB_CDC_ON_BOOT                          // these boards have two USB sockets: talk on both
+struct TwoPorts : public Print {
+  void   begin(long baud) { Serial.begin(baud); Serial0.begin(baud); }
+  int    available() { return Serial.available() + Serial0.available(); }
+  int    read() { return Serial.available() ? Serial.read() : Serial0.read(); }
+  size_t write(uint8_t c) override { return write(&c, 1); }
+  size_t write(const uint8_t *d, size_t n) override { if (Serial.availableForWrite() >= (int)n) Serial.write(d, n); return Serial0.write(d, n); }
+} port;
+#else
+#define port Serial
+#endif
+
+bool sendEeg = true, sendEmg = false, testSignal = true;      // "test off" switches to the sensors
 float emgU = 0;
 
 // Test signal: 7 s of "Relaxed" and 7 s of "Focused" from two recordings of 2 December 2026 (35.7 values/s, each repeated twice)
@@ -71,38 +114,42 @@ float testEmg() {                                      // 3 s of rest, 5 s of co
 float milliVolts(int pin) { return analogRead(pin) * VREF_MV / ADC_MAX; }
 
 void identity() {                                      // #ID,board,case (0 = both),signal,version,source of the signal
-  Serial.print("#ID,OTHER,0,"); Serial.print(sendEmg ? "EMG" : "EEG"); Serial.print(",2.0,"); Serial.println(testSignal ? "TEST" : "SENSOR");
+  port.print("#ID," BOARD ",0,"); port.print(sendEeg && sendEmg ? "BOTH" : sendEmg ? "EMG" : "EEG"); port.print(",2.1,"); port.println(testSignal ? "TEST" : "SENSOR");
 }
 
 void handle(const char *s) {
   if (!strcmp(s, "id")) identity();
-  else if (!strcmp(s, "signal emg")) { sendEmg = true; identity(); }
-  else if (!strcmp(s, "signal eeg")) { sendEmg = false; identity(); }
+  else if (!strcmp(s, "signal emg"))  { sendEeg = false; sendEmg = true; identity(); }
+  else if (!strcmp(s, "signal eeg"))  { sendEeg = true; sendEmg = false; identity(); }
+  else if (!strcmp(s, "signal both")) { sendEeg = sendEmg = true; identity(); }
   else if (!strcmp(s, "test on"))  { testSignal = true; identity(); }
   else if (!strcmp(s, "test off")) { testSignal = false; identity(); }
-  else if (!strcmp(s, "help")) Serial.println("# id | signal eeg|emg | test on|off");
+  else if (!strcmp(s, "help")) port.println("# id | signal eeg|emg|both | test on|off");
 }
 
-void setup() { Serial.begin(115200); delay(200); identity(); }
+void setup() { port.begin(115200); delay(200); identity(); }
 
 void loop() {
-  static uint32_t tSignal = micros();
+  static uint32_t tEeg = micros(), tEmg = micros();
   static char line[40];
   static uint8_t n = 0, k = 0;
-  uint32_t t = micros(), period = sendEmg ? 10000UL : 4000UL;
-  if (t - tSignal > 100000UL) tSignal = t;
-  if (t - tSignal >= period) {
-    tSignal += period;
-    if (sendEmg) {                                     // 50 lines per second: #E,envelope in mV,0 to 1.2
+  uint32_t t = micros();
+  if (t - tEeg > 100000UL) tEeg = t;
+  if (t - tEmg > 100000UL) tEmg = t;
+  if (t - tEeg >= 4000UL) {                            // 250 lines per second: time in us,value in steps of 0.125 mV
+    tEeg += 4000UL;
+    if (sendEeg) { port.print(t); port.print(','); port.println(testSignal ? testEeg() : (int)(milliVolts(PIN_EEG) / 0.125f)); }
+  }
+  if (t - tEmg >= 10000UL) {                           // 50 lines per second: #E,envelope in mV,0 to 1.2
+    tEmg += 10000UL;
+    if (sendEmg) {
       float mV = testSignal ? testEmg() : milliVolts(PIN_EMG);
       emgU = constrain((mV - EMG_REST) / (EMG_MVC - EMG_REST), 0.0f, 1.2f);
-      if (++k % 2 == 0) { Serial.print("#E,"); Serial.print(mV, 0); Serial.print(','); Serial.println(emgU, 3); }
-    } else {                                           // 250 lines per second: time in us,value in steps of 0.125 mV
-      Serial.print(t); Serial.print(','); Serial.println(testSignal ? testEeg() : (int)(milliVolts(PIN_EEG) / 0.125f));
+      if (++k % 2 == 0) { port.print("#E,"); port.print(mV, 0); port.print(','); port.println(emgU, 3); }
     }
   }
-  while (Serial.available()) {
-    char ch = Serial.read();
+  while (port.available()) {
+    char ch = port.read();
     if (ch == '\n' || ch == '\r') { line[n] = 0; if (n) handle(line); n = 0; }
     else if (n < sizeof(line) - 1) line[n++] = ch;
   }

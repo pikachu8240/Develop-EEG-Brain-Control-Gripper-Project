@@ -188,7 +188,7 @@ def test_new_board_keeps_the_motors_off_until_it_is_calibrated(case):
 @cases
 def test_board_without_sensors_sends_the_test_signal_and_keeps_the_motors_off(case):
     r = Run(case, "EMG", 20, args=("new",))
-    assert f"#ID,ESP32,{case},EMG,2.0,TEST" in r.serial
+    assert f"#ID,ESP32,{case},EMG,2.1,TEST" in r.serial
     u = [float(q.split(",")[2]) for q in r.serial.splitlines() if q.startswith("#E,")]
     assert len(u) > 900 and max(u) > 0.7 and min(u) == 0
     assert np.abs(r.volt).max() == 0
@@ -200,3 +200,24 @@ def test_calibrated_hand_does_not_follow_the_test_signal(case):
     states = {int(q.split(",")[3]) for q in r.serial.splitlines() if q.startswith("#S")}
     assert {0, 1} <= states                                        # the board itself recognises both states of its test signal
     assert set(r.mode[5:]) == {"TEST-SIGNAL"} and np.abs(r.volt[5:]).max() == 0
+
+
+# ------------------------------------------------------------------------------------------------ settings sent by the application
+@cases
+def test_speed_and_force_settings(case):
+    p = CASES[case]()
+    plan = pc_state([(0, 0), (2, 1)], 26)
+    normal = Run(case, "EEG", 26, commands=plan)
+    half = Run(case, "EEG", 26, commands={**plan, 10: "set speed 50", 20: "set force 50"})
+    first = lambda r: r.t[np.argmax(r.force.max(axis=1) > 0)]                      # noqa: E731  time of the first touch
+    assert first(half) - 2 > 1.5 * (first(normal) - 2)
+    assert half.force.max() < 0.6 * p.N_limit < normal.force.max()
+
+
+@cases
+def test_emg_settings_and_calibration_of_the_user(case):
+    """A weak contraction (15 %) only closes the hand after the application has sent a lower threshold."""
+    mV, cal = contraction(lambda t: 0.17 if t > 4 else 0.0, 16)
+    assert Run(case, "EMG", 16, emg=mV, args=cal).force.max() == 0
+    assert Run(case, "EMG", 16, emg=mV, args=cal, commands={50: "set emg 8 4 200"}).force.max() > 0
+    assert Run(case, "EMG", 16, emg=mV, args=cal, commands={50: f"set cal {cal[0]:.0f} {cal[0] + 0.4 * (cal[1] - cal[0]):.0f}"}).force.max() > 0
