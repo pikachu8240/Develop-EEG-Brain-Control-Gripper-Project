@@ -323,7 +323,7 @@ def needs_text(kind: str, case: int, signal: str) -> str:
         rows = [("الكابل", f"كابل USB بينقل داتا، مش كابل شحن بس. لو ويندوز مش شايف البوردة نزل تعريف {ltr(driver)}."),
                 ("الكود", f"{code}<br>" + ("البرنامج بينزله بنفسه أول ما توصل البوردة، من غير Arduino IDE ومن غير ما تكتب كود." if own else "دوس <b>احفظ كود الأردوينو</b>، افتحه في Arduino IDE، اختار بوردتك واضغط Upload.")),
                 ("من غير حساس", "مش محتاج حاجة تاني. البوردة بتبعت إشارة اختبار والتجربة بتشتغل، والمواتير واقفة."),
-                (f"حساس {signal}", wire + "<br>" + ("بعدها اضغط <b>اقرا الحساس بتاعي</b>." if k == "other" else "البوردة بتحس بيه لوحدها.")),
+                (f"حساس {signal}", wire + "<br>" + "بعدها اضغط <b>جرّب على جسمي</b>."),
                 ("المواتير", f"اختياري: الرسم في {ltr('01_Hardware')}. لازم معايرة قبل ما تتحرك." if motors else "البوردة دي بتبعت الإشارة بس مع الجهاز ده. الإيد بتتحرك على الشاشة.")]
         if signal == "EEG":
             rows.insert(4, ("الأقطاب", "قطبين على الجبهة وقطب مرجع ورا الودن، على دايرة الـ EEG (AD620 و TL072). الدايرة على بطارية، واللابتوب مش على الشاحن."))
@@ -331,7 +331,7 @@ def needs_text(kind: str, case: int, signal: str) -> str:
         rows = [("Cable", f"A USB cable with data lines, not a charging cable. If Windows does not see the board, install the driver ({driver})."),
                 ("Code", f"{code}. " + ("The program writes it to the board by itself when you plug it in. No Arduino IDE and no typing." if own else "Press <b>Save the Arduino code</b>, open it in the Arduino IDE, choose your board and press Upload.")),
                 ("Without a sensor", "Nothing else. The board sends a test signal and the run works. The motors stay off."),
-                (f"{signal} sensor", wire + (". Then press <b>Read my sensor</b>." if k == "other" else ". The board notices it by itself.")),
+                (f"{signal} sensor", wire + ". Then press <b>Try it on my body</b>."),
                 ("Motors", "Optional, wiring in <i>01_Hardware</i>. They need a calibration before they move." if motors else "With this device the board only sends the signal. The hand moves on the screen.")]
         if signal == "EEG":
             rows.insert(4, ("Electrodes", "Two on the forehead and a reference behind the ear, on the EEG circuit (AD620, TL072). Run the circuit from a battery and the laptop without its charger."))
