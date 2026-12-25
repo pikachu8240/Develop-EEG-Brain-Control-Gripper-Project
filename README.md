@@ -795,8 +795,8 @@ The full documentation is in the [technical report](12_Report/Technical_Report/T
 **From the source** (Windows, Linux or macOS, Python 3.10 or newer):
 
 ```bash
-git clone https://github.com/pikachu8240/Develop-EEG-Brain-Control-Gripper-Project.git
-cd Develop-EEG-Brain-Control-Gripper-Project
+git clone https://github.com/pikachu8240/EEG-EMG-Hand-Exoskeleton-and-Prosthetic-Hand.git
+cd EEG-EMG-Hand-Exoskeleton-and-Prosthetic-Hand
 pip install -r 08_GUI/software/requirements.txt
 python 08_GUI/start_application.py
 ```
