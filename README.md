@@ -31,6 +31,25 @@ Benha University · Faculty of Engineering · Department of Mechatronics Enginee
 <p align="center"><img src="Images/11_Application/08_Boards.png" alt="A board connected: the program was installed by the application." width="860"></p>
 <p align="center"><img src="Images/11_Application/24_AI_Settings.png" alt="Settings chosen by the AI model." width="49%"> <img src="Images/11_Application/23_Assistant_Nabd.png" alt="The assistant Nabd." width="49%"></p>
 
+## Try it on your own body
+
+One sensor on your forearm (or the EEG electrodes on your head), one board on USB, and the hand on the screen moves **with you, live**. Nothing is replayed from a recording.
+
+1. Press **Try it on my body** on the start page.
+2. Choose Case 1 or Case 2, and **EMG** or **EEG**.
+3. Plug the board (ESP32 or Arduino). The program installs its code if needed and switches from the test signal to your sensor.
+4. EMG: relax for 5 s, then contract for 5 s. Then close and open your hand: the signal and the 3D hand follow.
+
+<p align="center"><img src="Images/11_Application/26_Body_Dialog.png" alt="Choosing the case and the sensor." width="44%"> <img src="Images/11_Application/28_Body_Live.png" alt="The live test: signal and 3D hand." width="54%"></p>
+
+| Sensor | What the hand does | What it cannot do |
+|---|---|---|
+| EMG on the forearm | Closes when you contract, opens when you relax; a stronger contraction closes further | It does not copy single fingers |
+| EEG on the head | Follows the detected state (focused: close) after a few seconds | It does not read hand movement |
+
+> **Safety.** Run the laptop on its battery, charger unplugged, while electrodes are on the skin. Calibrated motors would move with you: keep the E-STOP at hand. This is not a medical device.
+> **Status.** Tested with emulated boards. Not yet tested with a real sensor on a person.
+
 ## Inside the application: Nabd, the AI models and the icons
 
 ### The AI models
@@ -297,7 +316,7 @@ Any of these boards can be connected with a USB cable. The application finds the
 | **Arduino Uno, Nano** | Signal and motors | Signal only | Button **Install** in the application |
 | Leonardo, Micro, Uno R4, Pico, STM32, ESP8266, Teensy and others | Signal only | Signal only | Arduino IDE, [`Any_Board_Signals.ino`](Codes/Other_Boards/Any_Board_Signals/Any_Board_Signals.ino) |
 
-*Signal only* means that the board sends the EEG or the EMG and the hand moves on the screen. If no sensor is connected, the board sends a built-in test signal, which is marked TEST, and the motors stay off. The project can therefore be shown with only a board and a cable.
+*Signal only* means that the board sends the EEG or the EMG and the hand moves on the screen. Until the sensor is switched on, the board sends a built-in test signal, which is marked TEST, and the motors stay off. The project can therefore be shown with only a board and a cable.
 
 ### The programs
 

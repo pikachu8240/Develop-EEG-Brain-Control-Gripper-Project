@@ -23,7 +23,9 @@ The application carries the programs for ESP32, ESP32-S2, S3, C3, ESP8266, Ardui
 
 1. Open the application and connect the board with its USB cable. Use a cable with data lines.
 2. The application finds the port, asks the board for its case and signal, and starts the run within about two seconds.
-3. If no sensor is connected, the board sends a test signal, marked TEST. The motors stay off.
+3. Until the sensor is switched on, the board sends a test signal, marked TEST. The motors stay off.
+
+**Your own signal:** press **Try it on my body** (start page or the panel *Run*), choose the case and EMG or EEG, and plug the board. The application switches the board to the sensor, calibrates the muscle (relax, then contract) and moves the 3D hand live. Run the laptop on battery while electrodes are on the skin.
 4. Pull the cable out at any time. The hand opens after 2.5 s without data.
 
 If no port appears, install the driver of the USB chip on the board: CH340 (WCH) or CP2102 (Silicon Labs).
@@ -69,7 +71,7 @@ If no port appears, install the driver of the USB chip on the board: CH340 (WCH)
 | Command | Effect |
 |---|---|
 | `id` | The board says who it is |
-| `test on`, `test off`, `test auto` | Test signal always, never, or only without a sensor |
+| `test on`, `test off`, `test auto` | Test signal always, never, or automatic (case programs: until the muscle is calibrated) |
 | `estop`, `run` | Open and stop; start again |
 | `cal open`, `cal close`, `cal force 2 1.0`, `cal emg` | Calibration |
 | `jog 1 4 200` | Move motor 1 with 4 V for 200 ms |
